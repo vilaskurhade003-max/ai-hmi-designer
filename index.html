@@ -3,197 +3,252 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI HMI Designer</title>
+
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101827;color:#eee;font-family:Arial}
-header{padding:16px;background:#192b43;font-size:21px;font-weight:bold}
-main{display:grid;grid-template-columns:190px 1fr 220px;gap:10px;padding:10px}
-.panel{background:#1b2b42;padding:12px;border-radius:8px}
-button{width:100%;padding:10px;margin:4px 0;background:#28609a;color:white;border:0;border-radius:5px;cursor:pointer}
-button:disabled{opacity:.5}
-input{width:100%;padding:8px;margin:5px 0;background:#101827;color:white;border:1px solid #52647b}
-#workspace{background:#080f19;display:flex;align-items:center;justify-content:center;min-height:500px;overflow:auto}
-svg{width:min(100%,1024px);height:auto;background:#182333;touch-action:none}
-small{color:#a9bfd9;line-height:1.5}
-#status{font-size:12px;color:#8ee5ae;line-height:1.5;margin-top:10px}
-@media(max-width:800px){main{grid-template-columns:1fr}#workspace{min-height:350px}}
+body{margin:0;background:#111827;color:white;font-family:Arial}
+header{background:#080f1c;padding:16px;font-size:21px;font-weight:bold}
+main{display:grid;grid-template-columns:230px 1fr 240px;height:calc(100vh - 55px)}
+aside{background:#1b293b;padding:14px;overflow:auto}
+.workspace{display:flex;align-items:center;justify-content:center;background:#0c1420;padding:15px;overflow:auto}
+#stage{width:min(100%,1024px);aspect-ratio:4/3;position:relative;background:#263447}
+#photo{width:100%;height:100%;position:absolute;inset:0;object-fit:fill}
+svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+button{width:100%;padding:11px;margin:5px 0;background:#263f5d;color:white;border:1px solid #45617f;border-radius:5px;cursor:pointer}
+button.primary{background:#087ee5}
+button:hover{filter:brightness(1.2)}
+input,select{width:100%;padding:8px;margin:5px 0;background:#101a29;color:white;border:1px solid #40536a}
+label{font-size:12px;color:#b8c9dd}
+h3{font-size:13px;color:#a9bed5}
+#status{background:#101a29;padding:10px;font-size:12px;line-height:1.5;margin-top:12px;overflow-wrap:anywhere}
+.obj{fill:#00e59b18;stroke:#00e59b;stroke-width:2;vector-effect:non-scaling-stroke;cursor:move}
+.obj.lamp{fill:#ffc92822;stroke:#ffc928}
+.obj.text{fill:#249cff18;stroke:#249cff}
+.obj.display{fill:#b06cff18;stroke:#b06cff}
+.obj.selected{stroke:#ff4775;stroke-width:3;fill:#ff477522}
+@media(max-width:850px){main{grid-template-columns:180px 1fr}.right{display:none}}
 </style>
 </head>
+
 <body>
-<header>🤖 AI HMI Designer — Automatic AI Detection</header>
+<header>AI HMI Designer</header>
+
 <main>
-<section class="panel">
-<h3>HMI Photo</h3>
-<input type="file" id="upload" accept="image/*">
-<button id="aiButton" onclick="runAI()">✨ AI AUTO DETECT</button>
-<button onclick="runOCR()">Detect Text OCR</button>
-<button onclick="clearDetection()">Clear AI Objects</button>
-<hr>
-<h3>Export</h3>
-<button onclick="exportSVG()">Download SVG</button>
-<button onclick="exportJSON()">Download JSON</button>
-<div id="status">Upload HMI photo to start.</div>
-</section>
+<aside>
+<h3>PROJECT</h3>
+<label for="upload"><button>UPLOAD HMI PHOTO</button></label>
+<input id="upload" type="file" accept="image/*">
 
-<section id="workspace">
-<svg id="svg" viewBox="0 0 1024 768">
-<rect width="1024" height="768" fill="#182333"/>
-<image id="photo" x="0" y="0" width="0" height="0"/>
-<g id="objects"></g>
-</svg>
-</section>
+<button class="primary" id="ai">AI AUTO DETECT</button>
+<button id="ocr">DETECT TEXT OCR</button>
 
-<section class="panel">
-<h3>Selected Object</h3>
-<div id="props">Select an object border to edit.</div>
-<div id="editor" hidden>
-<label>Name / Text</label>
-<input id="name">
-<label>X</label><input id="x" type="number">
-<label>Y</label><input id="y" type="number">
-<label>Width</label><input id="w" type="number">
-<label>Height</label><input id="h" type="number">
-<button onclick="applyEdit()">Apply</button>
-<button onclick="deleteObject()" style="background:#9b3030">Delete</button>
+<button id="clear">CLEAR OBJECTS</button>
+
+<h3>ADD OBJECT</h3>
+<button onclick="addObject('button')">+ Button</button>
+<button onclick="addObject('lamp')">+ Lamp</button>
+<button onclick="addObject('text')">+ Text</button>
+<button onclick="addObject('display')">+ Display</button>
+
+<h3>EXPORT</h3>
+<button id="exportSvg">EXPORT SVG</button>
+<button id="exportJson">EXPORT JSON</button>
+
+<div id="status">Upload an HMI photo to start.</div>
+</aside>
+
+<section class="workspace">
+<div id="stage">
+<img id="photo">
+<svg id="overlay" viewBox="0 0 1024 768"></svg>
 </div>
-<hr>
-<small>
-AI Model: OWL-ViT<br>
-Mode: Zero-shot detection<br>
-Canvas: 1024 × 768<br>
-Green border: AI detected<br>
-Yellow border: Selected<br><br>
-First AI run downloads the model.
-</small>
 </section>
+
+<aside class="right">
+<h3>OBJECT PROPERTIES</h3>
+<label>Type</label>
+<select id="type">
+<option>button</option>
+<option>lamp</option>
+<option>text</option>
+<option>display</option>
+</select>
+
+<label>Text</label>
+<input id="txt">
+
+<label>X</label>
+<input id="x" type="number">
+<label>Y</label>
+<input id="y" type="number">
+<label>Width</label>
+<input id="w" type="number">
+<label>Height</label>
+<input id="h" type="number">
+
+<button id="apply">APPLY</button>
+<button id="delete">DELETE SELECTED</button>
+</aside>
 </main>
 
 <script type="module">
 import { pipeline, env } from
 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
 
-env.allowLocalModels = false;
-env.useBrowserCache = true;
-env.backends.onnx.wasm.numThreads = 1;
+env.allowLocalModels=false;
+env.useBrowserCache=true;
+env.backends.onnx.wasm.numThreads=1;
 
-const MODEL = 'Xenova/owlvit-base-patch32';
+const MODEL='Xenova/owlvit-base-patch32';
 
-let detector = null;
-let sourceImage = null;
-let sourceCanvas = null;
-let imageW = 0, imageH = 0;
-let rect = {x:0,y:0,w:1024,h:768};
-let items = [];
-let selected = null;
-let nextId = 1;
-let drag = null;
+let detector=null;
+let objects=[];
+let selected=-1;
+let loaded=false;
+let drag=null;
 
-const svg = document.getElementById('svg');
-const photo = document.getElementById('photo');
-const layer = document.getElementById('objects');
-const status = document.getElementById('status');
-const aiButton = document.getElementById('aiButton');
+const $=id=>document.getElementById(id);
+const photo=$('photo');
+const svg=$('overlay');
+const status=$('status');
 
-function say(s){status.textContent=s}
+function say(t){status.textContent=t}
 
-function fitImage(){
- const scale=Math.min(1024/imageW,768/imageH);
- rect={
-  x:(1024-imageW*scale)/2,
-  y:(768-imageH*scale)/2,
-  w:imageW*scale,
-  h:imageH*scale
- };
- photo.setAttribute('x',rect.x);
- photo.setAttribute('y',rect.y);
- photo.setAttribute('width',rect.w);
- photo.setAttribute('height',rect.h);
+function color(type){
+ if(type==='lamp')return '#ffc928';
+ if(type==='text')return '#249cff';
+ if(type==='display')return '#b06cff';
+ return '#00e59b';
 }
 
-document.getElementById('upload').onchange=e=>{
+$('upload').onchange=e=>{
  const file=e.target.files[0];
  if(!file)return;
- const url=URL.createObjectURL(file);
- const img=new Image();
- img.onload=()=>{
-  sourceImage=img;
-  imageW=img.naturalWidth;
-  imageH=img.naturalHeight;
-
-  sourceCanvas=document.createElement('canvas');
-  sourceCanvas.width=imageW;
-  sourceCanvas.height=imageH;
-  sourceCanvas.getContext('2d').drawImage(img,0,0);
-
-  photo.setAttribute('href',url);
-  fitImage();
-  items=[];
-  selected=null;
-  render();
-  say('Photo loaded: '+imageW+' × '+imageH);
+ photo.onload=()=>{
+  loaded=true;
+  objects=[];
+  selected=-1;
+  draw();
+  say('Photo loaded. Click AI AUTO DETECT.');
  };
- img.onerror=()=>say('Image could not be loaded.');
- img.src=url;
+ photo.src=URL.createObjectURL(file);
 };
 
-function escapeHTML(s){
- return String(s).replace(/[&<>"']/g,c=>({
- '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
- }[c]));
+function addObject(type,x=350,y=300,w=130,h=55,text=''){
+ objects.push({
+  type,x,y,w,h,text,
+  color:color(type)
+ });
+ selected=objects.length-1;
+ draw();
+ edit();
 }
 
-function mapBox(b){
- return {
-  x:rect.x+b.xmin/imageW*rect.w,
-  y:rect.y+b.ymin/imageH*rect.h,
-  w:(b.xmax-b.xmin)/imageW*rect.w,
-  h:(b.ymax-b.ymin)/imageH*rect.h
- };
-}
+window.addObject=addObject;
 
-function getType(label){
- const s=label.toLowerCase();
- if(s.includes('lamp')||s.includes('indicator light'))return 'Lamp';
- if(s.includes('display'))return 'Display';
- if(s.includes('text label'))return 'Text';
- return 'Button';
-}
+function draw(){
+ svg.innerHTML='';
+ objects.forEach((o,i)=>{
+  const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
+  r.setAttribute('x',o.x);
+  r.setAttribute('y',o.y);
+  r.setAttribute('width',o.w);
+  r.setAttribute('height',o.h);
+  r.setAttribute('rx',o.type==='lamp'?Math.min(o.w,o.h)/2:4);
+  r.setAttribute('class','obj '+o.type+(i===selected?' selected':''));
+  r.setAttribute('stroke',o.color);
+  r.dataset.index=i;
+  svg.appendChild(r);
 
-function addItem(type,b,text,score=0){
- if(b.w<12||b.h<10)return;
- items.push({
-  id:nextId++,
-  type,
-  x:b.x,y:b.y,w:b.w,h:b.h,
-  text:text||type,
-  score,
-  fill:type==='Lamp'?'#20c96b':
-       type==='Display'?'#344b66':'#2466a5',
-  textColor:'#ffffff'
+  if(o.text){
+   const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+   t.setAttribute('x',o.x+3);
+   t.setAttribute('y',o.y+16);
+   t.setAttribute('fill','white');
+   t.setAttribute('font-size','13');
+   t.textContent=o.text;
+   svg.appendChild(t);
+  }
  });
 }
 
-function overlap(a,b){
- const x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y);
- const x2=Math.min(a.x+a.w,b.x+b.w);
- const y2=Math.min(a.y+a.h,b.y+b.h);
- const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1);
- return inter/(a.w*a.h+b.w*b.h-inter||1);
+function edit(){
+ const o=objects[selected];
+ if(!o)return;
+ $('type').value=o.type;
+ $('txt').value=o.text||'';
+ $('x').value=Math.round(o.x);
+ $('y').value=Math.round(o.y);
+ $('w').value=Math.round(o.w);
+ $('h').value=Math.round(o.h);
 }
 
-const labels=[
- 'a rectangular push button on an industrial HMI control screen',
- 'a round indicator lamp on an industrial HMI control screen',
- 'a rectangular display panel on an industrial HMI control screen',
- 'a rectangular text label on an industrial HMI control screen'
-];
+$('apply').onclick=()=>{
+ const o=objects[selected];
+ if(!o)return;
+ o.type=$('type').value;
+ o.text=$('txt').value;
+ o.x=+$('x').value;
+ o.y=+$('y').value;
+ o.w=+$('w').value;
+ o.h=+$('h').value;
+ o.color=color(o.type);
+ draw();
+ edit();
+};
 
-async function loadModel(){
- if(detector)return;
- say('Loading AI model. Please wait...');
+$('delete').onclick=()=>{
+ if(selected<0)return;
+ objects.splice(selected,1);
+ selected=-1;
+ draw();
+};
+
+$('clear').onclick=()=>{
+ objects=[];
+ selected=-1;
+ draw();
+ say('Objects cleared.');
+};
+
+function point(e){
+ const b=svg.getBoundingClientRect();
+ return {
+  x:(e.clientX-b.left)*1024/b.width,
+  y:(e.clientY-b.top)*768/b.height
+ };
+}
+
+svg.addEventListener('pointerdown',e=>{
+ const r=e.target.closest('rect.obj');
+ if(!r)return;
+ selected=Number(r.dataset.index);
+ const p=point(e),o=objects[selected];
+ drag={dx:p.x-o.x,dy:p.y-o.y};
+ svg.setPointerCapture(e.pointerId);
+ draw();
+ edit();
+});
+
+svg.addEventListener('pointermove',e=>{
+ if(!drag||selected<0)return;
+ const p=point(e),o=objects[selected];
+ o.x=Math.max(0,Math.min(1024-o.w,p.x-drag.dx));
+ o.y=Math.max(0,Math.min(768-o.h,p.y-drag.dy));
+ draw();
+ edit();
+});
+
+svg.addEventListener('pointerup',()=>drag=null);
+svg.addEventListener('pointercancel',()=>drag=null);
+
+async function loadAI(){
+ if(detector)return detector;
+ say('Loading AI model. First download may take time...');
  detector=await pipeline(
   'zero-shot-object-detection',
   MODEL,
@@ -201,208 +256,173 @@ async function loadModel(){
    dtype:'q8',
    progress_callback:p=>{
     if(p.status==='progress'){
-     say('Downloading AI model: '+Math.round(p.progress||0)+'%');
-    }else if(p.status==='downloading'){
-     say('Downloading AI model...');
-    }else if(p.status==='ready'){
-     say('AI model ready.');
+     say('AI model downloading: '+Math.round(p.progress)+'%');
     }
    }
   }
  );
+ return detector;
 }
 
-window.runAI=async function(){
- if(!sourceCanvas){
-  say('Please upload HMI photo first.');
-  return;
- }
- aiButton.disabled=true;
+function makeImageDataURL(){
+ const c=document.createElement('canvas');
+ c.width=photo.naturalWidth;
+ c.height=photo.naturalHeight;
+ c.getContext('2d').drawImage(photo,0,0);
+ return c.toDataURL('image/jpeg',0.90);
+}
+
+async function detectAI(){
+ if(!loaded){say('Upload an HMI photo first.');return}
+
+ $('ai').disabled=true;
+
  try{
-  await loadModel();
-  say('AI is scanning your HMI photo...');
+  const model=await loadAI();
+  say('AI analysing HMI image...');
 
-  // Send canvas input to the AI model
-  const result=await detector(sourceCanvas,labels,{
-   threshold:0.10,
-   top_k:60
-  });
+  const imageData=makeImageDataURL();
 
-  items=[];
-  selected=null;
+  const labels=[
+   'industrial HMI push button',
+   'round indicator lamp on an industrial control panel',
+   'rectangular display screen on an industrial HMI',
+   'rectangular control panel switch',
+   'rectangular text label on an industrial HMI'
+  ];
 
-  const candidates=result
-   .filter(r=>r.score>=0.10)
-   .map(r=>({
-    type:getType(r.label),
-    box:mapBox(r.box),
-    score:r.score,
-    label:r.label
-   }))
-   .sort((a,b)=>b.score-a.score);
+  const results=await model(
+   imageData,
+   labels,
+   {threshold:0.10,top_k:50}
+  );
 
-  const finalResults=[];
-  for(const c of candidates){
-   if(finalResults.some(f=>
-    f.type===c.type&&overlap(f.box,c.box)>0.55
-   ))continue;
-   finalResults.push(c);
+  let added=0;
+  const W=photo.naturalWidth;
+  const H=photo.naturalHeight;
+
+  for(const r of results){
+   if(!r.box||!r.label)continue;
+
+   const b=r.box;
+   const x=Number(b.xmin),y=Number(b.ymin);
+   const w=Number(b.xmax)-x;
+   const h=Number(b.ymax)-y;
+
+   if(!Number.isFinite(w)||!Number.isFinite(h))continue;
+   if(w<15||h<12)continue;
+
+   let type='button';
+   const label=r.label.toLowerCase();
+
+   if(label.includes('lamp'))type='lamp';
+   else if(label.includes('display'))type='display';
+   else if(label.includes('text'))type='text';
+
+   const nx=x/W*1024;
+   const ny=y/H*768;
+   const nw=w/W*1024;
+   const nh=h/H*768;
+
+   if(nx<0||ny<0||nw<=0||nh<=0)continue;
+
+   const duplicate=objects.some(o=>{
+    const ix=Math.max(0,Math.min(nx+nw,o.x+o.w)-Math.max(nx,o.x));
+    const iy=Math.max(0,Math.min(ny+nh,o.y+o.h)-Math.max(ny,o.y));
+    return ix*iy/(nw*nh)>.70;
+   });
+
+   if(duplicate)continue;
+
+   objects.push({
+    type,x:nx,y:ny,w:nw,h:nh,
+    text:'',
+    color:color(type),
+    score:r.score
+   });
+   added++;
   }
 
-  finalResults.forEach(c=>{
-   addItem(c.type,c.box,
-    c.type+' '+Math.round(c.score*100)+'%',
-    c.score
-   );
-  });
-
-  render();
-  say('AI detection complete. Found '+items.length+' objects.');
- }catch(err){
-  console.error(err);
-  say('AI Error: '+err.message);
+  selected=-1;
+  draw();
+  say('AI detection complete. Found '+added+' candidate objects. Review the boxes.');
+ }catch(e){
+  say('AI Error: '+(e.message||e));
+  detector=null;
  }finally{
-  aiButton.disabled=false;
+  $('ai').disabled=false;
  }
-};
+}
 
-window.runOCR=async function(){
- if(!sourceImage){say('Upload photo first.');return}
- if(!window.Tesseract){say('OCR library not loaded.');return}
+$('ai').onclick=detectAI;
+
+async function detectOCR(){
+ if(!loaded){say('Upload an image first.');return}
+ if(!window.Tesseract){say('OCR library loading. Refresh and retry.');return}
+
  say('OCR detecting text...');
+
  try{
-  const result=await Tesseract.recognize(sourceImage,'eng');
+  const result=await Tesseract.recognize(photo,'eng',{
+   logger:m=>{
+    if(m.status==='recognizing text'){
+     say('OCR progress: '+Math.round(m.progress*100)+'%');
+    }
+   }
+  });
+
+  let count=0;
   for(const word of result.data.words||[]){
-   if(!word.text?.trim()||word.confidence<45)continue;
+   const text=(word.text||'').trim();
+   if(!text||!/[a-z0-9]/i.test(text))continue;
+
    const b=word.bbox;
-   addItem('Text',{
-    x:rect.x+b.x0/imageW*rect.w,
-    y:rect.y+b.y0/imageH*rect.h,
-    w:(b.x1-b.x0)/imageW*rect.w,
-    h:(b.y1-b.y0)/imageH*rect.h
-   },word.text.trim());
+   objects.push({
+    type:'text',
+    x:b.x0/photo.naturalWidth*1024,
+    y:b.y0/photo.naturalHeight*768,
+    w:(b.x1-b.x0)/photo.naturalWidth*1024,
+    h:(b.y1-b.y0)/photo.naturalHeight*768,
+    text,
+    color:color('text')
+   });
+   count++;
   }
-  render();
-  say('OCR text detection complete.');
- }catch(err){say('OCR Error: '+err.message)}
-};
 
-window.clearDetection=function(){
- items=[];
- selected=null;
- render();
- say('Detected objects cleared.');
-};
-
-function render(){
- layer.innerHTML='';
- items.forEach(o=>{
-  const g=document.createElementNS('http://www.w3.org/2000/svg','g');
-  g.setAttribute('data-id',o.id);
-  g.setAttribute('transform',`translate(${o.x},${o.y})`);
-  const stroke=o.id===selected?'#ffe34f':'#32ed91';
-  const sw=o.id===selected?4:2;
-  let shape;
-  if(o.type==='Lamp'){
-   shape=`<ellipse cx="${o.w/2}" cy="${o.h/2}" rx="${o.w/2}" ry="${o.h/2}" fill="${o.fill}" fill-opacity=".7" stroke="${stroke}" stroke-width="${sw}"/>`;
-  }else{
-   shape=`<rect width="${o.w}" height="${o.h}" fill="${o.fill}" fill-opacity=".35" stroke="${stroke}" stroke-width="${sw}"/>`;
-  }
-  const txt=`<text x="${o.w/2}" y="${o.h/2}" fill="white" font-size="${Math.max(10,Math.min(18,o.h*.3))}" text-anchor="middle" dominant-baseline="middle" pointer-events="none">${escapeHTML(o.text)}</text>`;
-  const handle=o.id===selected?
-   `<rect x="${o.w-8}" y="${o.h-8}" width="12" height="12" fill="#ffe34f" data-size="1"/>`:'';
-  g.innerHTML=shape+txt+handle;
-  layer.appendChild(g);
- });
- updateEditor();
-}
-
-function updateEditor(){
- const o=items.find(i=>i.id===selected);
- document.getElementById('props').hidden=!!o;
- document.getElementById('editor').hidden=!o;
- if(!o)return;
- document.getElementById('name').value=o.text;
- document.getElementById('x').value=Math.round(o.x);
- document.getElementById('y').value=Math.round(o.y);
- document.getElementById('w').value=Math.round(o.w);
- document.getElementById('h').value=Math.round(o.h);
-}
-
-window.applyEdit=function(){
- const o=items.find(i=>i.id===selected);
- if(!o)return;
- o.text=document.getElementById('name').value;
- o.x=+document.getElementById('x').value;
- o.y=+document.getElementById('y').value;
- o.w=Math.max(5,+document.getElementById('w').value);
- o.h=Math.max(5,+document.getElementById('h').value);
- render();
-};
-
-window.deleteObject=function(){
- items=items.filter(i=>i.id!==selected);
- selected=null;
- render();
-};
-
-function point(e){
- const p=svg.createSVGPoint();
- p.x=e.clientX;p.y=e.clientY;
- return p.matrixTransform(svg.getScreenCTM().inverse());
-}
-
-svg.addEventListener('pointerdown',e=>{
- const g=e.target.closest('g[data-id]');
- if(!g)return;
- const id=+g.getAttribute('data-id');
- const o=items.find(i=>i.id===id);
- if(!o)return;
- selected=id;
- const p=point(e);
- drag={
-  id,sx:p.x,sy:p.y,
-  x:o.x,y:o.y,w:o.w,h:o.h,
-  resize:e.target.hasAttribute('data-size')
- };
- svg.setPointerCapture(e.pointerId);
- render();
-});
-
-svg.addEventListener('pointermove',e=>{
- if(!drag)return;
- const o=items.find(i=>i.id===drag.id);
- if(!o)return;
- const p=point(e);
- const dx=p.x-drag.sx,dy=p.y-drag.sy;
- if(drag.resize){
-  o.w=Math.max(8,drag.w+dx);
-  o.h=Math.max(8,drag.h+dy);
- }else{
-  o.x=drag.x+dx;
-  o.y=drag.y+dy;
+  selected=-1;
+  draw();
+  say('OCR complete. Text regions found: '+count);
+ }catch(e){
+  say('OCR error: '+e.message);
  }
- const g=layer.querySelector(`[data-id="${o.id}"]`);
- if(g)g.setAttribute('transform',`translate(${o.x},${o.y})`);
-});
+}
 
-svg.addEventListener('pointerup',()=>{
- if(drag){drag=null;render()}
-});
-svg.addEventListener('pointercancel',()=>{
- drag=null;render()
-});
+$('ocr').onclick=detectOCR;
 
-window.exportJSON=function(){
- const data={canvas:{width:1024,height:768},objects:items};
- download('AI_HMI_Design.json',JSON.stringify(data,null,2),'application/json');
+$('exportJson').onclick=()=>{
+ download('hmi-layout.json',
+ JSON.stringify({width:1024,height:768,objects},null,2),
+ 'application/json');
 };
 
-window.exportSVG=function(){
- const clone=svg.cloneNode(true);
- const xml=new XMLSerializer().serializeToString(clone);
- download('AI_HMI_Design.svg',xml,'image/svg+xml');
+$('exportSvg').onclick=()=>{
+ let out='<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768">';
+ for(const o of objects){
+  out+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="${o.color}" stroke-width="2"/>`;
+  if(o.text){
+   out+=`<text x="${o.x+3}" y="${o.y+16}" fill="white" font-size="13">${escapeXML(o.text)}</text>`;
+  }
+ }
+ out+='</svg>';
+ download('hmi-screen.svg',out,'image/svg+xml');
 };
+
+function escapeXML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;',
+ '"':'&quot;',"'":'&apos;'
+ }[c]));
+}
 
 function download(name,data,type){
  const a=document.createElement('a');
@@ -412,8 +432,6 @@ function download(name,data,type){
  a.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-
-say('AI HMI Designer ready. Upload a photo.');
 </script>
 </body>
 </html>
