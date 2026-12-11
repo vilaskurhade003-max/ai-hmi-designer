@@ -3,68 +3,226 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI HMI Designer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI HMI Designer V2</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101827;color:#eef4ff;font-family:Arial,sans-serif}
-header{padding:18px;background:#17243a;border-bottom:1px solid #34445d}
-h1{margin:0;color:#62c7ff;font-size:25px}
-header p{margin:6px 0 0;color:#b7c5d8}
-main{display:grid;grid-template-columns:270px 1fr;gap:16px;padding:16px}
-.panel{background:#1a2940;padding:16px;border-radius:12px}
-button,.upload{display:block;width:100%;padding:11px;margin:8px 0;border:0;border-radius:7px;background:#147fc1;color:white;font-weight:bold;cursor:pointer;text-align:center}
-button:hover,.upload:hover{background:#239cde}
+body{margin:0;background:#101827;color:#edf4ff;font-family:Arial}
+header{padding:17px;background:#172943}
+h1{margin:0;color:#56c8ff}
+header p{margin:6px 0 0;color:#c4d2e4}
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 250px;gap:12px;padding:12px}
+.panel{background:#1b2b43;padding:13px;border-radius:10px}
+h3{margin:5px 0 12px;color:#69cfff}
+button,.upload{display:block;width:100%;padding:10px;margin:7px 0;border:0;border-radius:6px;background:#147fc1;color:white;font-weight:bold;cursor:pointer;text-align:center}
+button:hover,.upload:hover{background:#239bdf}
 input[type=file]{display:none}
-input[type=text]{width:100%;padding:10px;margin:6px 0;border-radius:6px;border:1px solid #52647e;background:#101827;color:white}
-small{color:#b8c7da}
-#status{font-size:13px;color:#8ee6a5;min-height:36px}
-.workspace{background:#26364d;padding:12px;border-radius:12px;overflow:auto}
-#screen{width:100%;max-width:1024px;aspect-ratio:4/3;background:#dce6ef;position:relative;margin:auto;overflow:hidden}
-#screen img{width:100%;height:100%;object-fit:fill;position:absolute;inset:0}
-#screen svg{position:absolute;inset:0;width:100%;height:100%}
-h3{margin-top:0}
-@media(max-width:750px){main{grid-template-columns:1fr}}
+input[type=text],input[type=number],input[type=color]{width:100%;padding:8px;margin:5px 0 12px;border:1px solid #52647e;border-radius:5px;background:#101827;color:white}
+input[type=color]{height:40px}
+label{font-size:13px;color:#c6d5e8}
+small{color:#b8c8dc}
+.workspace{background:#293b54;padding:12px;border-radius:10px;overflow:auto}
+#screen{width:100%;max-width:1024px;aspect-ratio:4/3;background:#dce6ef;position:relative;margin:auto;overflow:hidden;touch-action:none}
+#preview{position:absolute;width:100%;height:100%;inset:0;object-fit:fill;pointer-events:none}
+#drawing{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.obj{cursor:move}
+.obj.selected{filter:drop-shadow(0 0 5px #ffb900)}
+#status{font-size:12px;line-height:1.5;color:#91e9ae;min-height:35px}
+hr{border:0;border-top:1px solid #43546c;margin:14px 0}
+@media(max-width:900px){main{grid-template-columns:1fr}.workspace{order:0}}
 </style>
 </head>
 <body>
 <header>
 <h1>AI HMI Designer</h1>
-<p>Photo to HMI Screen Designer | 1024 × 768 | TIA Portal V21 workflow</p>
+<p>Version 2 | Editable HMI Screen | 1024 × 768</p>
 </header>
 <main>
 <section class="panel">
-<h3>1. Upload Photo</h3>
-<label class="upload" for="photo">Choose HMI Photo</label>
+<h3>Photo & Objects</h3>
+<label class="upload" for="photo">Upload HMI Photo</label>
 <input id="photo" type="file" accept="image/png,image/jpeg">
 <button onclick="runOCR()">AI Detect Text (OCR)</button>
-<div id="status">Ready. Upload a JPG or PNG image.</div>
 <hr>
-<h3>2. Add HMI Objects</h3>
+<h3>Add Objects</h3>
 <button onclick="addObject('text')">+ Add Text</button>
 <button onclick="addObject('button')">+ Add Button</button>
 <button onclick="addObject('lamp')">+ Add Lamp</button>
 <button onclick="addObject('rect')">+ Add Rectangle</button>
+<button onclick="deleteSelected()" style="background:#b83d48">Delete Selected</button>
 <hr>
-<h3>3. Export</h3>
+<h3>Export</h3>
 <button onclick="downloadSVG()">Export SVG</button>
 <button onclick="downloadJSON()">Export JSON</button>
-<small>SVG can be opened in a browser or graphics editor. JSON saves the object layout.</small>
+<div id="status">Ready. Upload a photo or add an object.</div>
 </section>
+
 <section class="workspace">
 <div id="screen">
 <img id="preview" hidden>
 <svg id="drawing" viewBox="0 0 1024 768"></svg>
 </div>
 </section>
+
+<section class="panel">
+<h3>Edit Selected Object</h3>
+<div id="editor">
+<small>Select an object on the screen to edit its properties.</small>
+</div>
+</section>
 </main>
+
 <script>
 const svg=document.getElementById('drawing');
-const preview=document.getElementById('preview');
+const editor=document.getElementById('editor');
 const statusBox=document.getElementById('status');
+const preview=document.getElementById('preview');
 let objects=[];
+let selected=-1;
 let photoData='';
+let drag=null;
+
+function addObject(type){
+ const defaults={
+  text:{text:'New Text',x:350,y:300,w:220,h:55,color:'#102030',fontSize:30},
+  button:{text:'START',x:350,y:300,w:220,h:70,color:'#1686c7',fontSize:25},
+  lamp:{text:'',x:350,y:300,w:60,h:60,color:'#20c96b',fontSize:20},
+  rect:{text:'',x:350,y:300,w:220,h:100,color:'#17334b',fontSize:20}
+ };
+ objects.push({type,...defaults[type]});
+ selected=objects.length-1;
+ render();
+ statusBox.textContent=type+' added. Drag it to move.';
+}
+
+function make(tag,attrs){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));
+ return el;
+}
+
+function render(){
+ svg.innerHTML='';
+ objects.forEach((o,i)=>{
+  const group=make('g',{class:'obj'+(i===selected?' selected':''), 'data-index':i});
+  let shape;
+  if(o.type==='text'){
+   shape=make('text',{x:o.x,y:o.y+o.fontSize,'font-size':o.fontSize,fill:o.color});
+   shape.textContent=o.text;
+  }else if(o.type==='lamp'){
+   shape=make('circle',{cx:o.x+o.w/2,cy:o.y+o.h/2,r:Math.min(o.w,o.h)/2-3,fill:o.color,stroke:'#17334b','stroke-width':4});
+  }else{
+   shape=make('rect',{x:o.x,y:o.y,width:o.w,height:o.h,rx:o.type==='button'?9:2,fill:o.type==='button'?o.color:'none',stroke:o.color,'stroke-width':3});
+   if(o.type==='button'){
+    const t=make('text',{x:o.x+o.w/2,y:o.y+o.h/2+o.fontSize/3,'font-size':o.fontSize,fill:'#ffffff','text-anchor':'middle'});
+    t.textContent=o.text;
+    group.appendChild(shape);
+    group.appendChild(t);
+   }else group.appendChild(shape);
+  }
+  if(o.type==='text'||o.type==='lamp')group.appendChild(shape);
+  if(i===selected){
+   group.appendChild(make('rect',{x:o.x-5,y:o.y-5,width:o.w+10,height:o.h+10,fill:'none',stroke:'#ffb900','stroke-width':2,'stroke-dasharray':'7 5','pointer-events':'none'}));
+  }
+  group.addEventListener('pointerdown',startDrag);
+  group.addEventListener('click',e=>{e.stopPropagation();selected=i;render();});
+  svg.appendChild(group);
+ });
+}
+
+svg.addEventListener('click',()=>{selected=-1;render();});
+
+function startDrag(e){
+ e.preventDefault();
+ e.stopPropagation();
+ const i=Number(e.currentTarget.getAttribute('data-index'));
+ selected=i;
+ const p=svg.createSVGPoint();
+ p.x=e.clientX;p.y=e.clientY;
+ const point=p.matrixTransform(svg.getScreenCTM().inverse());
+ drag={index:i,startX:point.x,startY:point.y,oldX:objects[i].x,oldY:objects[i].y};
+ render();
+ svg.setPointerCapture(e.pointerId);
+}
+
+svg.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ const p=svg.createSVGPoint();
+ p.x=e.clientX;p.y=e.clientY;
+ const point=p.matrixTransform(svg.getScreenCTM().inverse());
+ const o=objects[drag.index];
+ o.x=Math.max(0,Math.min(1024-o.w,drag.oldX+point.x-drag.startX));
+ o.y=Math.max(0,Math.min(768-o.h,drag.oldY+point.y-drag.startY));
+ render();
+});
+svg.addEventListener('pointerup',()=>{drag=null;});
+svg.addEventListener('pointercancel',()=>{drag=null;});
+
+function showEditor(){
+ if(selected<0||!objects[selected]){
+  editor.innerHTML='<small>Select an object on the screen to edit its properties.</small>';
+  return;
+ }
+ const o=objects[selected];
+ editor.innerHTML=`
+ <label>Object Type</label>
+ <input type="text" value="${o.type}" disabled>
+ <label>Text / Caption</label>
+ <input id="propText" type="text" value="${escapeAttr(o.text)}">
+ <label>X Position</label>
+ <input id="propX" type="number" value="${o.x}">
+ <label>Y Position</label>
+ <input id="propY" type="number" value="${o.y}">
+ <label>Width</label>
+ <input id="propW" type="number" value="${o.w}">
+ <label>Height</label>
+ <input id="propH" type="number" value="${o.h}">
+ <label>Color</label>
+ <input id="propColor" type="color" value="${o.color}">
+ <label>Font Size</label>
+ <input id="propFont" type="number" value="${o.fontSize}" min="8" max="100">
+ <button id="apply">Apply Changes</button>`;
+ document.getElementById('apply').onclick=applyChanges;
+}
+
+function escapeAttr(s){
+ return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+
+function applyChanges(){
+ if(selected<0)return;
+ const o=objects[selected];
+ o.text=document.getElementById('propText').value;
+ o.x=clamp(document.getElementById('propX').value,0,1024);
+ o.y=clamp(document.getElementById('propY').value,0,768);
+ o.w=clamp(document.getElementById('propW').value,10,1024);
+ o.h=clamp(document.getElementById('propH').value,10,768);
+ o.color=document.getElementById('propColor').value;
+ o.fontSize=clamp(document.getElementById('propFont').value,8,100);
+ render();
+ statusBox.textContent='Object properties updated.';
+}
+
+function clamp(v,min,max){
+ const n=Number(v);
+ return Number.isFinite(n)?Math.max(min,Math.min(max,n)):min;
+}
+
+function deleteSelected(){
+ if(selected<0){statusBox.textContent='Select an object first.';return;}
+ objects.splice(selected,1);
+ selected=-1;
+ render();
+ statusBox.textContent='Object deleted.';
+}
+
+function update(){
+ render();
+ showEditor();
+}
+const originalRender=render;
+render=function(){originalRender();showEditor();};
 
 document.getElementById('photo').addEventListener('change',e=>{
  const file=e.target.files[0];
@@ -79,49 +237,9 @@ document.getElementById('photo').addEventListener('change',e=>{
  reader.readAsDataURL(file);
 });
 
-function addObject(type){
- const item={type,x:380,y:300,w:220,h:65,text:type==='text'?'New Text':type==='button'?'START':'',color:'#1686c7'};
- objects.push(item);
- render();
- statusBox.textContent=type+' added. You can edit its text below.';
-}
-
-function render(){
- svg.innerHTML='';
- objects.forEach((o,i)=>{
-  let el;
-  if(o.type==='text'){
-   el=document.createElementNS('http://www.w3.org/2000/svg','text');
-   el.setAttribute('x',o.x);el.setAttribute('y',o.y+35);
-   el.setAttribute('font-size','30');el.setAttribute('fill','#102030');
-   el.textContent=o.text;
-  }else if(o.type==='lamp'){
-   el=document.createElementNS('http://www.w3.org/2000/svg','circle');
-   el.setAttribute('cx',o.x+25);el.setAttribute('cy',o.y+25);
-   el.setAttribute('r','22');el.setAttribute('fill','#21c66b');
-   el.setAttribute('stroke','#16344a');el.setAttribute('stroke-width','4');
-  }else{
-   el=document.createElementNS('http://www.w3.org/2000/svg','rect');
-   el.setAttribute('x',o.x);el.setAttribute('y',o.y);
-   el.setAttribute('width',o.w);el.setAttribute('height',o.h);
-   el.setAttribute('rx',o.type==='button'?10:3);
-   el.setAttribute('fill',o.type==='button'?'#1686c7':'none');
-   el.setAttribute('stroke','#17334b');el.setAttribute('stroke-width','3');
-   if(o.type==='button'){
-    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
-    t.setAttribute('x',o.x+o.w/2);t.setAttribute('y',o.y+o.h/2+8);
-    t.setAttribute('text-anchor','middle');t.setAttribute('font-size','25');
-    t.setAttribute('fill','white');t.textContent=o.text;
-    svg.appendChild(el);svg.appendChild(t);return;
-   }
-  }
-  svg.appendChild(el);
- });
-}
-
 async function runOCR(){
  if(!photoData){statusBox.textContent='Please upload a photo first.';return;}
- statusBox.textContent='Reading text from photo. Please wait...';
+ statusBox.textContent='Reading text. Please wait...';
  try{
   const result=await Tesseract.recognize(photoData,'eng');
   const words=result.data.words||[];
@@ -129,14 +247,15 @@ async function runOCR(){
   words.forEach(word=>{
    if(word.text.trim()){
     const b=word.bbox;
-    objects.push({type:'text',x:b.x0,y:b.y1,w:b.x1-b.x0,h:b.y1-b.y0,text:word.text,color:'#102030'});
+    objects.push({type:'text',x:b.x0,y:b.y0,w:Math.max(40,b.x1-b.x0),h:Math.max(25,b.y1-b.y0),text:word.text,color:'#102030',fontSize:22});
     count++;
    }
   });
+  selected=-1;
   render();
-  statusBox.textContent='OCR completed. Detected '+count+' text items. Check and edit the result.';
+  statusBox.textContent='OCR completed. Detected '+count+' text items.';
  }catch(err){
-  statusBox.textContent='OCR failed. Check your internet connection and try again.';
+  statusBox.textContent='OCR failed. Check internet connection.';
  }
 }
 
@@ -145,7 +264,7 @@ function downloadFile(name,content,type){
  const url=URL.createObjectURL(blob);
  const a=document.createElement('a');
  a.href=url;a.download=name;a.click();
- URL.revokeObjectURL(url);
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 function downloadJSON(){
@@ -154,15 +273,16 @@ function downloadJSON(){
 
 function downloadSVG(){
  const copy=svg.cloneNode(true);
+ copy.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));
+ copy.querySelectorAll('rect[stroke-dasharray]').forEach(el=>el.remove());
  if(photoData){
-  const image=document.createElementNS('http://www.w3.org/2000/svg','image');
-  image.setAttribute('href',photoData);
-  image.setAttribute('width','1024');image.setAttribute('height','768');
+  const image=make('image',{href:photoData,x:0,y:0,width:1024,height:768});
   copy.insertBefore(image,copy.firstChild);
  }
  const data='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(copy);
  downloadFile('AI_HMI_Design.svg',data,'image/svg+xml');
 }
+render();
 </script>
 </body>
 </html>
