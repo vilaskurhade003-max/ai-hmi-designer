@@ -4,17 +4,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI HMI Designer Advanced V6</title>
+<title>AI HMI Designer V7</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111827;color:white;font-family:Arial}
-header{background:#1f2937;padding:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header{padding:14px;background:#1f2937;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
 h2{margin:0}
-button{background:#2563eb;color:white;border:0;padding:9px 12px;margin:3px;border-radius:5px;cursor:pointer}
+button{padding:9px 12px;margin:3px;border:0;border-radius:5px;background:#2563eb;color:white;cursor:pointer}
 button:hover{background:#1d4ed8}
 .panel{background:#1f2937;padding:12px;border-radius:7px}
 .layout{display:grid;grid-template-columns:190px minmax(0,1fr) 220px;gap:10px;padding:10px}
-#workspace{background:#374151;overflow:auto;display:flex;align-items:center;justify-content:center;min-height:400px}
+#workspace{background:#374151;min-height:400px;overflow:auto;display:flex;align-items:center;justify-content:center}
 #stage{position:relative;width:min(1024px,100%);aspect-ratio:4/3;background:#111;overflow:hidden}
 #photo{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:none;pointer-events:none}
 #objects{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -30,22 +30,20 @@ input,select{padding:7px;width:100%;margin-top:4px}
 <body>
 
 <header>
-<h2>AI HMI Designer V6</h2>
-<span class="small">Advanced HMI Detection | 1024 × 768</span>
+<h2>AI HMI Designer V7</h2>
+<span class="small">Advanced HMI Editor | 1024 × 768</span>
 </header>
 
 <div class="layout">
-
 <div class="panel">
 <h3>Tools</h3>
-
 <label>Upload HMI Photo</label>
 <input type="file" id="upload" accept="image/*">
 
 <button onclick="selectBackground()">Select Background</button>
-<button onclick="detectAll()">AUTO DETECT ALL</button>
 <button onclick="detectText()">Detect Text OCR</button>
 <button onclick="detectShapes()">Detect Shapes</button>
+<button onclick="detectAll()">AUTO DETECT ALL</button>
 
 <hr>
 <h4>Add Objects</h4>
@@ -62,17 +60,17 @@ input,select{padding:7px;width:100%;margin-top:4px}
 
 <hr>
 <div class="legend">
-<b>Detection Colours</b><br>
+<b>Object Colours</b><br>
 <span style="color:#00e676">■ Button</span><br>
 <span style="color:#ffd600">■ Lamp</span><br>
 <span style="color:#00b0ff">■ Text</span><br>
 <span style="color:#ff9100">■ Rectangle</span><br>
-<span style="color:#ffffff">■ Background / Selected</span>
+<span style="color:white">■ Background</span>
 </div>
 </div>
 
 <div class="panel">
-<h3>HMI Screen Workspace</h3>
+<h3>HMI Workspace</h3>
 <div id="workspace">
 <div id="stage">
 <img id="photo">
@@ -84,10 +82,9 @@ xmlns="http://www.w3.org/2000/svg"></svg>
 </div>
 
 <div class="panel">
-<h3>Object Properties</h3>
+<h3>Properties</h3>
 <div id="properties" class="small">Select an object.</div>
 </div>
-
 </div>
 
 <script>
@@ -102,7 +99,7 @@ const svg=document.getElementById('objects');
 const photo=document.getElementById('photo');
 const statusBox=document.getElementById('status');
 
-function setStatus(s){statusBox.textContent=s}
+function status(s){statusBox.textContent=s}
 
 function colorFor(type){
  return {
@@ -114,7 +111,8 @@ function colorFor(type){
  }[type]||'#ffffff';
 }
 
-function uploadImage(file){
+document.getElementById('upload').addEventListener('change',e=>{
+ const file=e.target.files[0];
  if(!file)return;
  if(photoURL)URL.revokeObjectURL(photoURL);
  photoURL=URL.createObjectURL(file);
@@ -125,22 +123,17 @@ function uploadImage(file){
    value:'Background Image',
    color:'#ffffff'
   };
-  items=items.filter(o=>o.type!=='background');
-  items.unshift(background);
+  items=[background];
+  selected=background.id;
   render();
-  selectObject(background.id);
-  setStatus('Background uploaded. It is a separate selectable object.');
+  status('Background uploaded and selected.');
  };
  photo.src=photoURL;
  photo.style.display='block';
-}
-
-document.getElementById('upload').addEventListener('change',e=>{
- uploadImage(e.target.files[0]);
 });
 
 function selectBackground(){
- if(!background){setStatus('Upload an image first.');return;}
+ if(!background){status('Upload image first.');return}
  selectObject(background.id);
 }
 
@@ -148,56 +141,54 @@ function addObject(type,x=100,y=100,w=140,h=60,value=''){
  const o={
   id:nextId++,type,x,y,w,h,
   value:value||(type==='text'?'Text':type.toUpperCase()),
-  color:colorFor(type),fontSize:24
+  color:colorFor(type),fontSize:22
  };
  items.push(o);
- render();
  selectObject(o.id);
 }
 
-function makeSvg(tag,attrs){
+function svgElement(tag,attrs){
  const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
- Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
  return el;
 }
 
 function render(){
  svg.innerHTML='';
  items.forEach(o=>{
+  const selectedNow=o.id===selected;
+  const stroke=selectedNow?'#ffffff':o.color;
+  const width=selectedNow?5:3;
   let el;
-  const isSelected=o.id===selected;
-  const stroke=isSelected?'#ffffff':o.color;
-  const sw=isSelected?5:3;
 
   if(o.type==='lamp'){
-   el=makeSvg('circle',{
+   el=svgElement('circle',{
     cx:o.x+o.w/2,cy:o.y+o.h/2,
     r:Math.max(2,Math.min(o.w,o.h)/2),
-    fill:o.color,'fill-opacity':0.25,
-    stroke,'stroke-width':sw
+    fill:o.color,'fill-opacity':0.22,
+    stroke,'stroke-width':width
    });
   }else{
-   el=makeSvg('rect',{
+   el=svgElement('rect',{
     x:o.x,y:o.y,width:o.w,height:o.h,
     rx:o.type==='button'?7:0,
-    fill:o.type==='text'||o.type==='background'?'transparent':o.color,
-    'fill-opacity':o.type==='text'||o.type==='background'?0:0.22,
-    stroke,'stroke-width':sw,
+    fill:['text','background'].includes(o.type)?'transparent':o.color,
+    'fill-opacity':0.2,
+    stroke,'stroke-width':width,
     'stroke-dasharray':o.type==='background'?'10 6':'none'
    });
   }
 
   el.classList.add('obj');
   el.dataset.id=o.id;
-  el.dataset.hit='true';
   svg.appendChild(el);
 
   if(o.type!=='background'){
-   const t=makeSvg('text',{
+   const t=svgElement('text',{
     x:o.x+o.w/2,
-    y:o.y+o.h/2+Math.max(8,o.fontSize/3),
+    y:o.y+o.h/2+(o.fontSize||22)/3,
     'text-anchor':'middle',
-    'font-size':o.fontSize||20,
+    'font-size':o.fontSize||22,
     fill:o.type==='text'?o.color:'#ffffff',
     'pointer-events':'none',
     'font-family':'Arial'
@@ -215,10 +206,10 @@ function selectObject(id){
 }
 
 svg.addEventListener('pointerdown',e=>{
- const el=e.target.closest('[data-hit]');
+ const el=e.target.closest('.obj');
  if(!el)return;
  const id=Number(el.dataset.id);
- const o=items.find(a=>a.id===id);
+ const o=items.find(v=>v.id===id);
  if(!o)return;
  selected=id;
  const p=svg.createSVGPoint();
@@ -231,7 +222,7 @@ svg.addEventListener('pointerdown',e=>{
 
 svg.addEventListener('pointermove',e=>{
  if(!drag)return;
- const o=items.find(a=>a.id===drag.id);
+ const o=items.find(v=>v.id===drag.id);
  if(!o)return;
  const p=svg.createSVGPoint();
  p.x=e.clientX;p.y=e.clientY;
@@ -245,13 +236,13 @@ svg.addEventListener('pointercancel',()=>drag=null);
 
 function updateProperties(){
  const box=document.getElementById('properties');
- const o=items.find(a=>a.id===selected);
  box.innerHTML='';
- if(!o){box.textContent='Select an object.';return;}
+ const o=items.find(v=>v.id===selected);
+ if(!o){box.textContent='Select an object.';return}
 
- const heading=document.createElement('b');
- heading.textContent=o.type.toUpperCase();
- box.appendChild(heading);
+ const h=document.createElement('b');
+ h.textContent=o.type.toUpperCase();
+ box.appendChild(h);
 
  function field(name,key,type='number'){
   const lab=document.createElement('label');
@@ -259,7 +250,7 @@ function updateProperties(){
   const input=document.createElement('input');
   input.type=type;
   input.value=o[key];
-  input.addEventListener('input',()=>{
+  input.addEventListener('change',()=>{
    o[key]=type==='number'?Number(input.value):input.value;
    render();
   });
@@ -267,26 +258,36 @@ function updateProperties(){
   box.appendChild(lab);
  }
 
- if(o.type!=='background')field('Text / Name','value','text');
+ if(o.type!=='background')field('Text','value','text');
  field('X Position','x');
  field('Y Position','y');
  field('Width','w');
  field('Height','h');
-
- if(o.type!=='background'){
-  field('Font Size','fontSize');
- }
+ if(o.type!=='background')field('Font Size','fontSize');
  field('Color','color','color');
 
- if(o.type==='background'){
-  const note=document.createElement('p');
-  note.textContent='Background image is a separate object. Move it or resize it using these properties.';
-  box.appendChild(note);
- }
+ const lab=document.createElement('label');
+ lab.textContent='Object Type';
+ const sel=document.createElement('select');
+ ['background','button','lamp','rectangle','text'].forEach(v=>{
+  const op=document.createElement('option');
+  op.value=v;op.textContent=v;
+  sel.appendChild(op);
+ });
+ sel.value=o.type;
+ sel.onchange=()=>{
+  if(o.type==='background'&&sel.value!=='background')background=null;
+  o.type=sel.value;
+  if(o.type==='background')background=o;
+  o.color=colorFor(o.type);
+  render();
+ };
+ lab.appendChild(sel);
+ box.appendChild(lab);
 }
 
 function deleteSelected(){
- const o=items.find(a=>a.id===selected);
+ const o=items.find(v=>v.id===selected);
  if(!o)return;
  if(o.type==='background'){
   photo.style.display='none';
@@ -294,7 +295,7 @@ function deleteSelected(){
   if(photoURL)URL.revokeObjectURL(photoURL);
   photoURL=null;
  }
- items=items.filter(a=>a.id!==selected);
+ items=items.filter(v=>v.id!==selected);
  selected=null;
  render();
 }
@@ -305,9 +306,9 @@ function clearObjects(){
  render();
 }
 
-function getImageCanvas(){
- if(!photo.src||!photo.complete||!photo.naturalWidth)
-  throw new Error('Please upload an image first.');
+function getCanvas(){
+ if(!photo.complete||!photo.naturalWidth)
+  throw Error('Upload an image first.');
  const c=document.createElement('canvas');
  c.width=photo.naturalWidth;
  c.height=photo.naturalHeight;
@@ -325,98 +326,87 @@ async function loadTesseract(){
   try{
    await new Promise((resolve,reject)=>{
     const s=document.createElement('script');
-    s.src=url;
-    s.onload=resolve;
-    s.onerror=reject;
+    s.src=url;s.onload=resolve;s.onerror=reject;
     document.head.appendChild(s);
    });
    if(window.Tesseract)return window.Tesseract;
   }catch(e){}
  }
- throw new Error('OCR library could not load. Check internet and refresh.');
+ throw Error('OCR library failed to load. Check internet.');
 }
 
 async function detectText(){
  try{
-  setStatus('Loading OCR library...');
+  if(!photo.src)throw Error('Upload an image first.');
+  status('Loading OCR...');
   const T=await loadTesseract();
-  setStatus('OCR is reading the image. Please wait...');
-  const result=await T.recognize(getImageCanvas(),'eng');
-  const words=(result.data.words||[]).filter(w=>w.text&&w.text.trim());
-  const sx=1024/photo.naturalWidth;
-  const sy=768/photo.naturalHeight;
+  status('Reading text and calculating positions...');
+  const canvas=getCanvas();
+  const result=await T.recognize(canvas,'eng');
 
-  // Group words on similar horizontal lines
-  words.sort((a,b)=>a.bbox.y0-b.bbox.y0);
-  const lines=[];
-  words.forEach(word=>{
-   let line=lines.find(l=>
-    Math.abs(l.y-word.bbox.y0)<Math.max(12,(word.bbox.y1-word.bbox.y0)*0.7)
-   );
-   if(!line){
-    line={y:word.bbox.y0,words:[],x0:word.bbox.x0,
-     y0:word.bbox.y0,x1:word.bbox.x1,y1:word.bbox.y1};
-    lines.push(line);
-   }
-   line.words.push(word);
-   line.x0=Math.min(line.x0,word.bbox.x0);
-   line.y0=Math.min(line.y0,word.bbox.y0);
-   line.x1=Math.max(line.x1,word.bbox.x1);
-   line.y1=Math.max(line.y1,word.bbox.y1);
-  });
-
+  const lines=result.data.lines||[];
+  const sx=1024/canvas.width;
+  const sy=768/canvas.height;
   let count=0;
+
   lines.forEach(line=>{
-   line.words.sort((a,b)=>a.bbox.x0-b.bbox.x0);
-   const text=line.words.map(w=>w.text.trim()).join(' ');
-   addObject('text',
-    line.x0*sx,line.y0*sy,
-    Math.max(25,(line.x1-line.x0)*sx),
-    Math.max(20,(line.y1-line.y0)*sy),
-    text
-   );
+   const txt=(line.text||'').trim();
+   const b=line.bbox;
+   if(!txt||!b)return;
+
+   const x=Math.max(0,b.x0*sx);
+   const y=Math.max(0,b.y0*sy);
+   const w=Math.min(1024-x,(b.x1-b.x0)*sx);
+   const h=Math.min(768-y,(b.y1-b.y0)*sy);
+   if(w<5||h<5)return;
+
+   addObject('text',x,y,w,h,txt);
    count++;
   });
-  setStatus('OCR completed. Text lines detected: '+count);
+
+  status('OCR complete. Text lines detected: '+count);
  }catch(e){
-  setStatus('OCR Error: '+e.message);
+  status('OCR Error: '+e.message);
  }
 }
 
-async function loadOpenCV(){
+let cvPromise=null;
+
+async function loadCV(){
  if(window.cv&&window.cv.Mat)return window.cv;
- if(window.cv&&window.cv.ready)return window.cv;
- await new Promise((resolve,reject)=>{
+ if(cvPromise)return cvPromise;
+ cvPromise=new Promise((resolve,reject)=>{
   const s=document.createElement('script');
   s.src='https://docs.opencv.org/4.x/opencv.js';
-  s.onload=resolve;
-  s.onerror=reject;
+  s.onload=()=>{
+   let tries=0;
+   const timer=setInterval(()=>{
+    if(window.cv&&window.cv.Mat){
+     clearInterval(timer);resolve(window.cv);
+    }else if(++tries>100){
+     clearInterval(timer);
+     reject(Error('OpenCV loading timed out. Please try again.'));
+    }
+   },200);
+  };
+  s.onerror=()=>reject(Error('OpenCV CDN unavailable.'));
   document.head.appendChild(s);
  });
- await new Promise((resolve,reject)=>{
-  let tries=0;
-  const timer=setInterval(()=>{
-   if(window.cv&&window.cv.Mat){
-    clearInterval(timer);resolve();
-   }else if(++tries>100){
-    clearInterval(timer);reject(new Error('OpenCV loading timed out.'));
-   }
-  },200);
- });
- return window.cv;
+ return cvPromise;
 }
 
 async function detectShapes(){
+ let src,gray,blur,edges,contours,hierarchy;
  try{
-  setStatus('Loading shape detection engine...');
-  const cv=await loadOpenCV();
-  const canvas=getImageCanvas();
-  const src=cv.imread(canvas);
-  const gray=new cv.Mat();
-  const blur=new cv.Mat();
-  const edges=new cv.Mat();
-  const contours=new cv.MatVector();
-  const hierarchy=new cv.Mat();
+  status('Loading shape detection engine...');
+  const cv=await loadCV();
+  const canvas=getCanvas();
+  src=cv.imread(canvas);
+  gray=new cv.Mat();
+  blur=new cv.Mat();
+  edges=new cv.Mat();
+  contours=new cv.MatVector();
+  hierarchy=new cv.Mat();
 
   cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
   cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
@@ -426,90 +416,88 @@ async function detectShapes(){
 
   const sx=1024/canvas.width;
   const sy=768/canvas.height;
+  const areaTotal=canvas.width*canvas.height;
   const found=[];
-  const imageArea=canvas.width*canvas.height;
 
   for(let i=0;i<contours.size();i++){
    const cnt=contours.get(i);
    const area=Math.abs(cv.contourArea(cnt));
    const r=cv.boundingRect(cnt);
    const ratio=r.width/r.height;
-   if(area<imageArea*0.0015||area>imageArea*0.18)continue;
-   if(r.width<28||r.height<18)continue;
-   if(r.width>canvas.width*0.8||r.height>canvas.height*0.8)continue;
 
-   const perimeter=cv.arcLength(cnt,true);
-   const circularity=perimeter>0?
-    (4*Math.PI*area)/(perimeter*perimeter):0;
-   let type='button';
+   if(area>areaTotal*.0015&&area<areaTotal*.18&&
+      r.width>28&&r.height>18&&
+      r.width<canvas.width*.8&&r.height<canvas.height*.8){
 
-   if(circularity>0.72&&ratio>0.65&&ratio<1.4){
-    type='lamp';
-   }else if(area>imageArea*0.025){
-    type='rectangle';
-   }
+    const perimeter=cv.arcLength(cnt,true);
+    const circularity=perimeter?
+     4*Math.PI*area/(perimeter*perimeter):0;
+    let type='button';
+    if(circularity>.72&&ratio>.65&&ratio<1.4)type='lamp';
+    else if(area>areaTotal*.025)type='rectangle';
 
-   // Avoid near-identical duplicate detections
-   const duplicate=found.some(o=>
-    Math.abs(o.x-r.x*sx)<10&&
-    Math.abs(o.y-r.y*sy)<10&&
-    Math.abs(o.w-r.width*sx)<15&&
-    Math.abs(o.h-r.height*sy)<15
-   );
+    const duplicate=found.some(o=>
+     Math.abs(o.x-r.x*sx)<10&&
+     Math.abs(o.y-r.y*sy)<10&&
+     Math.abs(o.w-r.width*sx)<15&&
+     Math.abs(o.h-r.height*sy)<15
+    );
 
-   if(!duplicate){
-    found.push({
-     type,
-     x:r.x*sx,y:r.y*sy,
-     w:r.width*sx,h:r.height*sy
-    });
+    if(!duplicate){
+     found.push({
+      type,x:r.x*sx,y:r.y*sy,
+      w:r.width*sx,h:r.height*sy
+     });
+    }
    }
    cnt.delete();
   }
 
   found.forEach(o=>addObject(o.type,o.x,o.y,o.w,o.h));
-  src.delete();gray.delete();blur.delete();edges.delete();
-  contours.delete();hierarchy.delete();
-
-  setStatus('Shape detection completed. Candidates found: '+found.length+
-   '. Please check and correct false detections.');
+  status('Shape detection complete. Candidates: '+found.length+
+   '. Please review the results.');
  }catch(e){
-  setStatus('Shape Detection Error: '+e.message);
+  status('Shape Detection Error: '+e.message);
+ }finally{
+  [src,gray,blur,edges,contours,hierarchy].forEach(v=>{
+   if(v&&!v.isDeleted())v.delete();
+  });
  }
 }
 
 async function detectAll(){
- if(!photo.src){setStatus('Upload an image first.');return;}
+ if(!photo.src){status('Upload an image first.');return}
  items=background?[background]:[];
  selected=null;
  render();
  await detectShapes();
  await detectText();
- setStatus('Detection finished. Review the objects and correct any false detections.');
+ status('Detection finished. Review and correct the objects.');
 }
 
-function escapeXML(s){
+function esc(s){
  return String(s).replace(/[<>&'"]/g,c=>({
- '<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'
+ '<':'&lt;','>':'&gt;','&':'&amp;',
+ "'":'&apos;','"':'&quot;'
  }[c]));
 }
 
 function exportSVG(){
- const content=`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768">
+ const data=`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768">
  ${items.filter(o=>o.type!=='background').map(o=>{
-  let shape=o.type==='lamp'
+  const shape=o.type==='lamp'
    ?`<circle cx="${o.x+o.w/2}" cy="${o.y+o.h/2}" r="${Math.min(o.w,o.h)/2}"/>`
    :`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="${o.type==='button'?7:0}"/>`;
-  return `<g fill="${o.type==='text'?'none':o.color}" fill-opacity=".25" stroke="${o.color}" stroke-width="3">${shape}<text x="${o.x+o.w/2}" y="${o.y+o.h/2+o.fontSize/3}" text-anchor="middle" fill="${o.color}" stroke="none" font-size="${o.fontSize}">${escapeXML(o.value)}</text></g>`;
+  return `<g fill="${o.type==='text'?'none':o.color}" fill-opacity=".25" stroke="${o.color}" stroke-width="3">${shape}<text x="${o.x+o.w/2}" y="${o.y+o.h/2+o.fontSize/3}" text-anchor="middle" fill="${o.color}" stroke="none" font-size="${o.fontSize}">${esc(o.value)}</text></g>`;
  }).join('')}
  </svg>`;
- download(content,'hmi-design.svg','image/svg+xml');
+ download(data,'hmi-design.svg','image/svg+xml');
 }
 
 function exportJSON(){
  download(JSON.stringify({
   width:1024,height:768,
-  objects:items.map(o=>({...o}))
+  objects:items
  },null,2),'hmi-design.json','application/json');
 }
 
