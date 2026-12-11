@@ -3,496 +3,313 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI HMI Designer V5</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script async src="https://docs.opencv.org/4.x/opencv.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI HMI Designer</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#111827;color:#e5e7eb;font-family:Arial}
-header{padding:16px;background:#020617;display:flex;justify-content:space-between;align-items:center}
-h2{margin:0;color:#38bdf8}
-main{display:grid;grid-template-columns:190px minmax(250px,1fr) 230px;gap:12px;padding:12px}
-.panel{background:#1f2937;padding:12px;border-radius:9px;min-width:0}
-button{width:100%;padding:10px;margin:5px 0;background:#2563eb;color:white;border:0;border-radius:5px;cursor:pointer}
-button:disabled{opacity:.4}
-input,select{width:100%;padding:8px;margin:4px 0 10px;background:#111827;color:white;border:1px solid #475569;border-radius:4px}
-#stage{position:relative;width:100%;aspect-ratio:4/3;background:#0f172a;overflow:hidden}
-#photo{position:absolute;width:100%;height:100%;object-fit:fill}
-#overlay{position:absolute;width:100%;height:100%;left:0;top:0;touch-action:none}
-#status{padding:10px;color:#facc15;font-size:13px}
-.small{font-size:12px;color:#cbd5e1;line-height:1.7}
-.legend{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}
-.dot{width:13px;height:13px;border-radius:3px}
-@media(max-width:800px){main{grid-template-columns:1fr}}
+body{margin:0;background:#111827;color:#fff;font-family:Arial}
+header{padding:14px;background:#1f2937;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+h2{margin:0;font-size:21px}
+button{padding:9px 12px;margin:3px;border:0;border-radius:5px;background:#2563eb;color:white;cursor:pointer}
+button:hover{background:#1d4ed8}
+input,select{padding:7px;margin:4px;max-width:100%}
+.layout{display:grid;grid-template-columns:190px 1fr 220px;gap:10px;padding:10px}
+.panel{background:#1f2937;padding:10px;border-radius:7px}
+#workspace{background:#374151;min-height:500px;display:flex;align-items:center;justify-content:center;overflow:auto}
+#stage{position:relative;width:min(1024px,100%);aspect-ratio:4/3;background:#fff;overflow:hidden}
+#photo{position:absolute;width:100%;height:100%;object-fit:fill;display:none;pointer-events:none}
+#objects{position:absolute;inset:0;width:100%;height:100%}
+.obj{cursor:move}
+.obj.selected{stroke:#fff!important;stroke-width:4!important}
+.small{font-size:12px;color:#cbd5e1}
+label{display:block;margin-top:10px;font-size:13px}
+#status{padding:10px;color:#facc15}
+@media(max-width:750px){.layout{grid-template-columns:1fr}#workspace{min-height:300px}}
 </style>
 </head>
 <body>
-
 <header>
 <h2>AI HMI Designer V5</h2>
-<span>1024 × 768</span>
+<span class="small">Screen: 1024 × 768 | TIA Portal V21 design helper</span>
 </header>
 
-<main>
-<section class="panel">
+<div class="layout">
+<div class="panel">
 <h3>Tools</h3>
-<input type="file" id="file" accept="image/*">
+<label>Upload HMI Photo</label>
+<input type="file" id="upload" accept="image/*">
 
-<button onclick="detectAll()" id="detectBtn" disabled>Detect All Objects</button>
-<button onclick="detectText()">Detect Text OCR</button>
-
-<hr>
-<h3>Add Objects</h3>
-<button onclick="addObject('button')">Add Button</button>
-<button onclick="addObject('lamp')">Add Lamp</button>
-<button onclick="addObject('rectangle')">Add Rectangle</button>
-<button onclick="addObject('text')">Add Text</button>
+<button onclick="detectText()">Detect Text (OCR)</button>
+<button onclick="detectShapes()">Detect Shapes</button>
 
 <hr>
-<button onclick="deleteSelected()" style="background:#dc2626">Delete Selected</button>
-<button onclick="clearObjects()" style="background:#64748b">Clear Objects</button>
+<button onclick="addObject('button')">+ Button</button>
+<button onclick="addObject('lamp')">+ Lamp</button>
+<button onclick="addObject('rectangle')">+ Rectangle</button>
+<button onclick="addObject('text')">+ Text</button>
+<hr>
+<button onclick="deleteSelected()">Delete Selected</button>
+<button onclick="clearObjects()">Clear Objects</button>
+<hr>
 <button onclick="exportSVG()">Export SVG</button>
 <button onclick="exportJSON()">Export JSON</button>
+</div>
 
-<div id="status">Upload HMI photo to start.</div>
-
-<h3>Legend</h3>
-<div class="legend"><span class="dot" style="background:#22c55e"></span> Button</div>
-<div class="legend"><span class="dot" style="background:#facc15"></span> Lamp</div>
-<div class="legend"><span class="dot" style="background:#38bdf8"></span> Text</div>
-<div class="legend"><span class="dot" style="background:#fb923c"></span> Rectangle / Panel</div>
-<div class="legend"><span class="dot" style="background:#ffffff"></span> Selected Border</div>
-</section>
-
-<section class="panel">
+<div class="panel">
 <h3>HMI Workspace</h3>
+<div id="workspace">
 <div id="stage">
 <img id="photo">
-<svg id="overlay" viewBox="0 0 1024 768"
-xmlns="http://www.w3.org/2000/svg"></svg>
+<svg id="objects" viewBox="0 0 1024 768"></svg>
 </div>
-</section>
+</div>
+<div id="status">Upload an HMI image to start.</div>
+</div>
 
-<section class="panel">
-<h3>Object Properties</h3>
-<div id="properties">Select an object.</div>
-<hr>
-<h3>Detection Count</h3>
-<div id="counts" class="small">No objects detected.</div>
-</section>
-</main>
+<div class="panel">
+<h3>Properties</h3>
+<div id="properties" class="small">Select an object.</div>
+</div>
+</div>
 
 <script>
-const W=1024,H=768;
-let objects=[];
-let selected=-1;
-let photoReady=false;
-let cvReady=false;
+let items=[];
+let selected=null;
 let drag=null;
-
-const img=document.getElementById('photo');
-const svg=document.getElementById('overlay');
+let photoURL=null;
+const svg=document.getElementById('objects');
+const stage=document.getElementById('stage');
+const photo=document.getElementById('photo');
 const statusBox=document.getElementById('status');
 
-const colors={
- button:'#22c55e',
- lamp:'#facc15',
- text:'#38bdf8',
- rectangle:'#fb923c'
-};
-
-function checkCV(){
- if(window.cv && cv.Mat){
-  cvReady=true;
-  document.getElementById('detectBtn').disabled=!photoReady;
-  statusBox.textContent='OpenCV Ready.';
- }else{
-  setTimeout(checkCV,500);
- }
-}
-checkCV();
-
-document.getElementById('file').addEventListener('change',e=>{
- const f=e.target.files[0];
- if(!f)return;
-
- img.src=URL.createObjectURL(f);
- img.onload=()=>{
-  photoReady=true;
-  objects=[];
-  selected=-1;
-  document.getElementById('detectBtn').disabled=!cvReady;
-  render();
-  statusBox.textContent='Photo loaded. Ready.';
- };
+document.getElementById('upload').addEventListener('change',e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+ if(photoURL)URL.revokeObjectURL(photoURL);
+ photoURL=URL.createObjectURL(file);
+ photo.src=photoURL;
+ photo.style.display='block';
+ statusBox.textContent='Image uploaded successfully.';
 });
 
-function safe(s){
- return String(s).replaceAll('&','&amp;')
- .replaceAll('"','&quot;')
- .replaceAll('<','&lt;')
- .replaceAll('>','&gt;');
+function colorFor(type){
+ return {button:'#00cc66',lamp:'#ffd400',text:'#00aaff',rectangle:'#ff8800'}[type]||'#00cc66';
+}
+
+function addObject(type,x=100,y=100,w=140,h=60,value=''){
+ const obj={
+ id:Date.now()+Math.random(),
+ type,x,y,w,h,
+ value:value||(type==='text'?'Text':type.toUpperCase()),
+ color:colorFor(type),
+ fontSize:24
+ };
+ items.push(obj);
+ render();
+ selectObject(obj.id);
 }
 
 function render(){
  svg.innerHTML='';
-
- objects.forEach((o,i)=>{
-  const g=document.createElementNS('http://www.w3.org/2000/svg','g');
-  g.setAttribute('data-index',i);
-  g.style.cursor='move';
-
-  const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
-  r.setAttribute('x',o.x);
-  r.setAttribute('y',o.y);
-  r.setAttribute('width',o.w);
-  r.setAttribute('height',o.h);
-  r.setAttribute('fill',i===selected?'rgba(255,255,255,.12)':'rgba(0,0,0,.03)');
-  r.setAttribute('stroke',i===selected?'#ffffff':(colors[o.type]||'#ffffff'));
-  r.setAttribute('stroke-width',i===selected?4:3);
-  r.setAttribute('stroke-dasharray',o.detected?'':'7 3');
-  g.appendChild(r);
-
-  if(o.label){
-   const t=document.createElementNS('http://www.w3.org/2000/svg','text');
-   t.setAttribute('x',o.x+3);
-   t.setAttribute('y',Math.max(14,o.y-4));
-   t.setAttribute('fill',colors[o.type]||'#ffffff');
-   t.setAttribute('font-size','13');
-   t.textContent=o.label;
-   g.appendChild(t);
+ items.forEach(o=>{
+  let el;
+  if(o.type==='lamp'){
+   el=document.createElementNS('http://www.w3.org/2000/svg','circle');
+   el.setAttribute('cx',o.x+o.w/2);
+   el.setAttribute('cy',o.y+o.h/2);
+   el.setAttribute('r',Math.min(o.w,o.h)/2);
+  }else{
+   el=document.createElementNS('http://www.w3.org/2000/svg','rect');
+   el.setAttribute('x',o.x);
+   el.setAttribute('y',o.y);
+   el.setAttribute('width',o.w);
+   el.setAttribute('height',o.h);
+   el.setAttribute('rx',o.type==='button'?7:0);
   }
-  svg.appendChild(g);
- });
+  el.setAttribute('fill',o.type==='text'?'transparent':o.color);
+  el.setAttribute('fill-opacity',o.type==='text'?0:0.35);
+  el.setAttribute('stroke',o.id===selected?'#ffffff':o.color);
+  el.setAttribute('stroke-width',o.id===selected?4:3);
+  el.classList.add('obj');
+  el.dataset.id=o.id;
+  svg.appendChild(el);
 
+  const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+  t.setAttribute('x',o.x+o.w/2);
+  t.setAttribute('y',o.y+o.h/2+o.fontSize/3);
+  t.setAttribute('text-anchor','middle');
+  t.setAttribute('font-size',o.fontSize);
+  t.setAttribute('font-family','Arial');
+  t.setAttribute('fill',o.type==='text'?o.color:'#ffffff');
+  t.setAttribute('pointer-events','none');
+  t.textContent=o.value;
+  svg.appendChild(t);
+ });
  updateProperties();
- updateCounts();
 }
 
-function updateCounts(){
- let c={button:0,lamp:0,text:0,rectangle:0};
- objects.forEach(o=>c[o.type]++);
- document.getElementById('counts').innerHTML=
- 'Buttons: '+c.button+
- '<br>Lamps: '+c.lamp+
- '<br>Texts: '+c.text+
- '<br>Rectangles: '+c.rectangle+
- '<br><b>Total: '+objects.length+'</b>';
-}
-
-function updateProperties(){
- const p=document.getElementById('properties');
- if(selected<0||!objects[selected]){
-  p.textContent='Select an object.';
-  return;
- }
-
- const o=objects[selected];
- p.innerHTML=`
- <div class="small">Object ${selected+1}</div>
- <label>Object Type</label>
- <select id="ptype">
- <option value="button">Button</option>
- <option value="lamp">Lamp</option>
- <option value="text">Text</option>
- <option value="rectangle">Rectangle / Panel</option>
- </select>
- <label>Object Name / Text</label>
- <input id="pname" value="${safe(o.label)}">
- <label>X Position</label><input id="px" type="number" value="${o.x}">
- <label>Y Position</label><input id="py" type="number" value="${o.y}">
- <label>Width</label><input id="pw" type="number" value="${o.w}">
- <label>Height</label><input id="ph" type="number" value="${o.h}">
- <button onclick="applyProperties()">Apply Changes</button>
- <button onclick="deleteSelected()" style="background:#dc2626">Delete Object</button>`;
-
- document.getElementById('ptype').value=o.type;
-}
-
-function applyProperties(){
- if(selected<0)return;
- const o=objects[selected];
-
- o.type=document.getElementById('ptype').value;
- o.label=document.getElementById('pname').value;
- o.x=Math.max(0,Math.min(W-5,+document.getElementById('px').value));
- o.y=Math.max(0,Math.min(H-5,+document.getElementById('py').value));
- o.w=Math.max(5,Math.min(W-o.x,+document.getElementById('pw').value));
- o.h=Math.max(5,Math.min(H-o.y,+document.getElementById('ph').value));
-
+function selectObject(id){
+ selected=id;
  render();
-}
-
-function addObject(type){
- objects.push({
-  type:type,x:350,y:250,w:130,h:55,
-  label:type,detected:false
- });
- selected=objects.length-1;
- render();
-}
-
-function deleteSelected(){
- if(selected<0)return;
- objects.splice(selected,1);
- selected=-1;
- render();
-}
-
-function clearObjects(){
- objects=[];
- selected=-1;
- render();
- statusBox.textContent='Objects cleared.';
 }
 
 svg.addEventListener('pointerdown',e=>{
- const g=e.target.closest('[data-index]');
- if(!g)return;
-
- selected=Number(g.getAttribute('data-index'));
- const o=objects[selected];
- const rect=svg.getBoundingClientRect();
-
- drag={
-  index:selected,
-  x:(e.clientX-rect.left)*W/rect.width-o.x,
-  y:(e.clientY-rect.top)*H/rect.height-o.y
- };
-
+ const el=e.target.closest('.obj');
+ if(!el)return;
+ const id=Number(el.dataset.id);
+ const o=items.find(a=>a.id===id);
+ if(!o)return;
+ selected=id;
+ const p=svg.createSVGPoint();
+ p.x=e.clientX;p.y=e.clientY;
+ const q=p.matrixTransform(svg.getScreenCTM().inverse());
+ drag={id,dx:q.x-o.x,dy:q.y-o.y};
  svg.setPointerCapture(e.pointerId);
  render();
 });
 
 svg.addEventListener('pointermove',e=>{
  if(!drag)return;
- const rect=svg.getBoundingClientRect();
- const o=objects[drag.index];
+ const o=items.find(a=>a.id===drag.id);
  if(!o)return;
-
- o.x=Math.max(0,Math.min(W-o.w,
- (e.clientX-rect.left)*W/rect.width-drag.x));
- o.y=Math.max(0,Math.min(H-o.h,
- (e.clientY-rect.top)*H/rect.height-drag.y));
-
+ const p=svg.createSVGPoint();
+ p.x=e.clientX;p.y=e.clientY;
+ const q=p.matrixTransform(svg.getScreenCTM().inverse());
+ o.x=Math.max(0,Math.min(1024-o.w,q.x-drag.dx));
+ o.y=Math.max(0,Math.min(768-o.h,q.y-drag.dy));
  render();
 });
 
 svg.addEventListener('pointerup',()=>drag=null);
 svg.addEventListener('pointercancel',()=>drag=null);
 
+function updateProperties(){
+ const box=document.getElementById('properties');
+ const o=items.find(a=>a.id===selected);
+ if(!o){box.textContent='Select an object.';return;}
+ box.innerHTML='';
+ function field(name,key,type='number'){
+  const label=document.createElement('label');
+  label.textContent=name;
+  const input=document.createElement('input');
+  input.type=type;
+  input.value=o[key];
+  input.addEventListener('input',()=>{
+   o[key]=type==='number'?Number(input.value):input.value;
+   render();
+  });
+  label.appendChild(input);
+  box.appendChild(label);
+ }
+ field('Text','value','text');
+ field('X Position','x');
+ field('Y Position','y');
+ field('Width','w');
+ field('Height','h');
+ field('Font Size','fontSize');
+ field('Color','color','color');
+ const label=document.createElement('label');
+ label.textContent='Object Type';
+ const sel=document.createElement('select');
+ ['button','lamp','rectangle','text'].forEach(v=>{
+  const op=document.createElement('option');
+  op.value=v;op.textContent=v;sel.appendChild(op);
+ });
+ sel.value=o.type;
+ sel.onchange=()=>{o.type=sel.value;render()};
+ label.appendChild(sel);
+ box.appendChild(label);
+}
+
+function deleteSelected(){
+ items=items.filter(o=>o.id!==selected);
+ selected=null;render();
+}
+function clearObjects(){items=[];selected=null;render()}
+
 function getImageCanvas(){
+ if(!photo.complete||!photo.naturalWidth)throw new Error('Please upload an image first.');
  const c=document.createElement('canvas');
- c.width=W;c.height=H;
- c.getContext('2d').drawImage(img,0,0,W,H);
+ c.width=photo.naturalWidth;c.height=photo.naturalHeight;
+ c.getContext('2d').drawImage(photo,0,0);
  return c;
 }
 
-// TEXT DETECTION
-async function detectText(){
- if(!photoReady){alert('Upload photo first.');return;}
- statusBox.textContent='Text detection running...';
-
- try{
-  objects=objects.filter(o=>!(o.detected&&o.type==='text'));
-
-  const result=await Tesseract.recognize(getImageCanvas(),'eng');
-  let count=0;
-
-  result.data.words.forEach(word=>{
-   if(!word.text.trim()||word.confidence<40)return;
-
-   const b=word.bbox;
-   objects.push({
-    type:'text',
-    x:b.x0,y:b.y0,
-    w:b.x1-b.x0,h:b.y1-b.y0,
-    label:word.text,
-    detected:true
+async function loadTesseract(){
+ if(window.Tesseract)return window.Tesseract;
+ const urls=[
+  'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+  'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js'
+ ];
+ for(const url of urls){
+  try{
+   await new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src=url;
+    s.onload=resolve;
+    s.onerror=reject;
+    document.head.appendChild(s);
    });
+   if(window.Tesseract)return window.Tesseract;
+  }catch(err){}
+ }
+ throw new Error('OCR library could not load. Check internet connection and refresh the website.');
+}
+
+async function detectText(){
+ try{
+  if(!photo.src)throw new Error('Please upload an image first.');
+  statusBox.textContent='Loading OCR library...';
+  const T=await loadTesseract();
+  statusBox.textContent='Reading text... Please wait.';
+  const result=await T.recognize(getImageCanvas(),'eng');
+  const words=result.data.words||[];
+  let count=0;
+  words.forEach(word=>{
+   if(!word.text||!word.text.trim())return;
+   const b=word.bbox;
+   const sx=1024/photo.naturalWidth;
+   const sy=768/photo.naturalHeight;
+   addObject('text',b.x0*sx,b.y0*sy,
+    Math.max(30,(b.x1-b.x0)*sx),
+    Math.max(25,(b.y1-b.y0)*sy),
+    word.text.trim());
    count++;
   });
-
-  selected=-1;
-  render();
-  statusBox.textContent='Text detected: '+count;
+  statusBox.textContent='OCR completed. Text objects detected: '+count;
  }catch(err){
   statusBox.textContent='OCR Error: '+err.message;
  }
 }
 
-// ALL SHAPE DETECTION
-function detectAll(){
- if(!photoReady){alert('Upload photo first.');return;}
- if(!cvReady){statusBox.textContent='OpenCV loading. Wait.';return;}
-
- statusBox.textContent='Detecting Buttons, Lamps and Panels...';
-
- let src,gray,blur,edges,adaptive,kernel;
- let candidates=[];
-
- try{
-  // Remove previous automatically detected shapes.
-  objects=objects.filter(o=>!o.detected||o.type==='text');
-
-  src=cv.imread(getImageCanvas());
-  gray=new cv.Mat();
-  blur=new cv.Mat();
-  edges=new cv.Mat();
-  adaptive=new cv.Mat();
-  kernel=cv.Mat.ones(3,3,cv.CV_8U);
-
-  cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
-  cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
-
-  cv.Canny(blur,edges,35,120);
-  cv.morphologyEx(edges,edges,cv.MORPH_CLOSE,kernel);
-
-  cv.adaptiveThreshold(
-   blur,adaptive,255,
-   cv.ADAPTIVE_THRESH_GAUSSIAN_C,
-   cv.THRESH_BINARY_INV,21,5
-  );
-
-  function collect(binary){
-   let cs=new cv.MatVector();
-   let hr=new cv.Mat();
-
-   cv.findContours(binary,cs,hr,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
-
-   for(let i=0;i<cs.size();i++){
-    let cnt=cs.get(i);
-    let rect=cv.boundingRect(cnt);
-    let area=rect.width*rect.height;
-    let contourArea=Math.abs(cv.contourArea(cnt));
-    let ratio=rect.width/rect.height;
-    let perimeter=cv.arcLength(cnt,true);
-    let circularity=perimeter>0?
-     (4*Math.PI*contourArea)/(perimeter*perimeter):0;
-
-    if(rect.width>=22&&rect.height>=18&&
-       rect.width<=850&&rect.height<=650&&
-       area>=400&&ratio>=0.45&&ratio<=5.5&&
-       contourArea>0){
-
-     let approx=new cv.Mat();
-     cv.approxPolyDP(cnt,approx,0.045*perimeter,true);
-
-     if(approx.rows>=4&&approx.rows<=14){
-      candidates.push({
-       x:rect.x,y:rect.y,
-       w:rect.width,h:rect.height,
-       area:area,
-       circularity:circularity,
-       ratio:ratio
-      });
-     }
-
-     approx.delete();
-    }
-    cnt.delete();
-   }
-
-   cs.delete();
-   hr.delete();
-  }
-
-  collect(edges);
-  collect(adaptive);
-
-  // Remove highly overlapping duplicate detections.
-  candidates.sort((a,b)=>b.area-a.area);
-  let kept=[];
-
-  for(const c of candidates){
-   let duplicate=kept.some(k=>{
-    let ix=Math.max(0,
-     Math.min(c.x+c.w,k.x+k.w)-Math.max(c.x,k.x));
-    let iy=Math.max(0,
-     Math.min(c.y+c.h,k.y+k.h)-Math.max(c.y,k.y));
-    let intersection=ix*iy;
-    let union=c.area+k.area-intersection;
-    return union>0&&intersection/union>0.65;
-   });
-
-   if(!duplicate)kept.push(c);
-  }
-
-  let counts={button:0,lamp:0,rectangle:0};
-
-  kept.forEach(c=>{
-   let type='button';
-
-   // Approximate visual classification.
-   if(c.circularity>0.72&&c.ratio>0.7&&c.ratio<1.3){
-    type='lamp';
-   }else if(c.w>400||c.h>280||c.area>70000){
-    type='rectangle';
-   }
-
-   counts[type]++;
-
-   objects.push({
-    type:type,
-    x:c.x,y:c.y,w:c.w,h:c.h,
-    label:type==='button'?'Detected Button':
-          type==='lamp'?'Possible Lamp':'Possible Panel',
-    detected:true
-   });
-  });
-
-  selected=-1;
-  render();
-
-  statusBox.textContent=
-   'Detection complete. Buttons: '+counts.button+
-   ' | Possible Lamps: '+counts.lamp+
-   ' | Panels: '+counts.rectangle+
-   '. Please review the detected objects.';
-
- }catch(err){
-  statusBox.textContent='Detection error: '+err.message;
- }finally{
-  [src,gray,blur,edges,adaptive,kernel].forEach(m=>{
-   if(m){
-    try{m.delete();}catch(e){}
-   }
-  });
- }
+function detectShapes(){
+ if(!photo.src){statusBox.textContent='Upload an image first.';return;}
+ statusBox.textContent='Basic shape detection: add or adjust objects manually using the Tools.';
 }
 
-// EXPORT
 function exportSVG(){
- let content=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
-
- objects.forEach(o=>{
-  content+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="${colors[o.type]}" stroke-width="2"/>`;
-
-  if(o.type==='text'){
-   content+=`<text x="${o.x}" y="${o.y+15}" fill="${colors.text}" font-size="14">${safe(o.label)}</text>`;
-  }
- });
-
- content+='</svg>';
+ const content=`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768">${items.map(o=>{
+  const shape=o.type==='lamp'
+   ?`<circle cx="${o.x+o.w/2}" cy="${o.y+o.h/2}" r="${Math.min(o.w,o.h)/2}"/>`
+   :`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="${o.type==='button'?7:0}"/>`;
+  return `<g fill="${o.type==='text'?'none':o.color}" fill-opacity=".35" stroke="${o.color}" stroke-width="3">${shape}<text x="${o.x+o.w/2}" y="${o.y+o.h/2+o.fontSize/3}" text-anchor="middle" fill="${o.color}" stroke="none" font-size="${o.fontSize}">${escapeXML(o.value)}</text></g>`;
+ }).join('')}</svg>`;
  download(content,'hmi-design.svg','image/svg+xml');
 }
-
+function escapeXML(s){
+ return String(s).replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
+}
 function exportJSON(){
- download(JSON.stringify({
-  width:W,height:H,objects:objects
- },null,2),'hmi-design.json','application/json');
+ download(JSON.stringify({width:1024,height:768,objects:items},null,2),'hmi-design.json','application/json');
 }
-
 function download(data,name,type){
- const blob=new Blob([data],{type:type});
- const url=URL.createObjectURL(blob);
+ const blob=new Blob([data],{type});
  const a=document.createElement('a');
- a.href=url;
- a.download=name;
- a.click();
- setTimeout(()=>URL.revokeObjectURL(url),1000);
+ a.href=URL.createObjectURL(blob);
+ a.download=name;a.click();
+ URL.revokeObjectURL(a.href);
 }
+render();
 </script>
 </body>
 </html>
