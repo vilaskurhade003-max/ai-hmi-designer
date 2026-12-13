@@ -143,10 +143,10 @@ Write-Host "IMPORT COMMAND COMPLETED. Check TIA Portal screen list and review th
 
 $('downloadSampleExportHelper').onclick=()=>{
  const ps=String.raw`$ErrorActionPreference = "Stop"
-$api = "C:\\Program Files\\Siemens\\Automation\\Portal V21\\PublicAPI\\V21\\net48"
+$api = "C:\Program Files\Siemens\Automation\Portal V21\PublicAPI\V21\net48"
 $outPath = Join-Path ([Environment]::GetFolderPath("Desktop")) "AI_Imported_Screen_SAMPLE.xml"
-[Reflection.Assembly]::LoadFrom("$api\\Siemens.Engineering.Base.dll") | Out-Null
-[Reflection.Assembly]::LoadFrom("$api\\Siemens.Engineering.WinCC.dll") | Out-Null
+[Reflection.Assembly]::LoadFrom("$api\Siemens.Engineering.Base.dll") | Out-Null
+[Reflection.Assembly]::LoadFrom("$api\Siemens.Engineering.WinCC.dll") | Out-Null
 $processes = [Siemens.Engineering.TiaPortal]::GetProcesses()
 if (-not $processes -or $processes.Count -eq 0) { throw "Open TIA Portal V21 and your project first." }
 Write-Host "Available TIA Portal processes:"
