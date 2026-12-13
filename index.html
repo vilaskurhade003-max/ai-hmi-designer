@@ -3,7 +3,7 @@
 <style>
 :root{color-scheme:dark;--bg:#0b1120;--panel:#111c30;--line:#293852;--muted:#91a4bf;--blue:#3978f6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8eef8;font:14px/1.45 Segoe UI,Arial}header{padding:15px 20px;background:#101b2e;border-bottom:1px solid var(--line);font-size:20px;font-weight:750}header span{color:#70a0ff}main{padding:14px;max-width:1600px;margin:auto}.toolbar,.panel,.workspace{background:var(--panel);border:1px solid var(--line);border-radius:12px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;margin-bottom:12px}button,.filelabel{border:0;border-radius:8px;padding:9px 12px;background:#263a59;color:white;font-weight:650;cursor:pointer}button.primary{background:var(--blue)}button.good{background:#087b5c}button.danger{background:#7d3340}button:disabled{opacity:.5}input,select{width:100%;padding:9px;border:1px solid #3a4d69;border-radius:7px;background:#0c1729;color:white}input[type=file]{display:none}.filelabel{display:inline-flex}.grid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:12px}.workspace{min-height:560px;display:flex;align-items:center;justify-content:center;overflow:auto;padding:10px}#stage{width:100%;max-height:78vh;aspect-ratio:4/3;background:#17243a;position:relative;overflow:hidden}#photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}#overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:none}.obj{fill:#23b6ff12;stroke:#28d7a0;stroke-width:2;vector-effect:non-scaling-stroke;cursor:move}.obj.selected{stroke:#ffd34e;stroke-width:3;fill:#ffd34e18}.obj-label{font:12px Arial;fill:white;paint-order:stroke;stroke:#101827;stroke-width:3px;pointer-events:none}.panel{padding:14px}.panel h3{margin:0 0 12px}.field{margin:10px 0}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.status{padding:10px 12px;margin-bottom:12px;border-radius:8px;background:#10243a;color:#b9d3f5}.hint,.sub{font-size:12px;color:var(--muted)}.object-list{max-height:190px;overflow:auto;border-top:1px solid var(--line);margin-top:14px;padding-top:8px}.item{padding:7px;border-radius:6px;cursor:pointer;color:#c7d5e9}.item.active{background:#263a59;color:white}.notice{font-size:12px;color:#f3d59a;background:#382d19;padding:9px;border-radius:7px;margin-top:10px}.tia-config{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:12px}.tia-config input{width:66px;padding:6px}.tia-config label{white-space:nowrap}.tia-note{font-size:12px;color:#f3d59a;margin:8px 0}@media(max-width:850px){.grid{grid-template-columns:1fr}.workspace{min-height:350px}}
 </style></head><body><header>AI <span>HMI</span> Designer <div class="sub">Vision AI • Editable HMI objects • Universal design workspace</div></header><main>
-<div class="toolbar"><label class="filelabel" for="imageFile">Upload HMI image</label><input id="imageFile" type="file" accept="image/*"><button class="primary" id="detectBtn">✦ AI ANALYZE IMAGE</button><button id="addButton">+ Button</button><button id="addLamp">+ Lamp</button><button id="addText">+ Text</button><button id="addRect">+ Panel</button><button id="deleteBtn" class="danger">Delete selected</button><button id="copyBtn">Copy</button><button id="pasteBtn">Paste</button><button id="exportJson">Export JSON</button><button id="exportSvg">Export SVG</button><span class="tia-config"><label for="tiaWidth">TIA W</label><input id="tiaWidth" type="number" min="1" max="8192" value="1024"><label for="tiaHeight">H</label><input id="tiaHeight" type="number" min="1" max="8192" value="768"></span><button class="good" id="exportTiaXml">Export TIA V21 XML</button><button class="good" id="exportTiaIcons">Export Icon Overlay SVG</button><button id="downloadTiaHelper">Download TIA Import Helper</button></div>
+<div class="toolbar"><label class="filelabel" for="imageFile">Upload HMI image</label><input id="imageFile" type="file" accept="image/*"><button class="primary" id="detectBtn">✦ AI ANALYZE IMAGE</button><button id="addButton">+ Button</button><button id="addLamp">+ Lamp</button><button id="addText">+ Text</button><button id="addRect">+ Panel</button><button id="deleteBtn" class="danger">Delete selected</button><button id="copyBtn">Copy</button><button id="pasteBtn">Paste</button><button id="exportJson">Export JSON</button><button id="exportSvg">Export SVG</button><span class="tia-config"><label for="tiaWidth">TIA W</label><input id="tiaWidth" type="number" min="1" max="8192" value="1024"><label for="tiaHeight">H</label><input id="tiaHeight" type="number" min="1" max="8192" value="768"></span><button class="good" id="exportTiaXml">Export TIA V21 XML</button><button class="good" id="exportTiaIcons">Export Icon Overlay SVG</button><button id="downloadTiaHelper">Download TIA Import Helper</button><button class="good" id="downloadSampleExportHelper">Download Sample Screen Export Helper</button></div>
 <div class="status" id="status">Upload an HMI screenshot, add your Gemini API key, then choose AI Analyze Image.</div>
 <div class="grid"><section class="workspace"><div id="stage"><img id="photo" alt=""><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></section>
 <aside class="panel"><h3>AI Vision settings</h3><div class="field"><label>Gemini API key (used in this browser only)</label><input id="apiKey" type="password" placeholder="Paste API key"></div><div class="notice">The image is sent to Google's Gemini API. Do not use confidential production screenshots. The key is not saved in this project or uploaded to GitHub.</div>
@@ -138,6 +138,53 @@ Write-Host "IMPORT COMMAND COMPLETED. Check TIA Portal screen list and review th
 `;
  download('TIA_V21_Import_Helper.ps1','text/plain',ps);
  say('TIA V21 Import Helper PowerShell file downloaded. It will ask for TIA process ID and HMI device names before import.');
+};
+
+
+$('downloadSampleExportHelper').onclick=()=>{
+ const ps=String.raw`$ErrorActionPreference = "Stop"
+$api = "C:\\Program Files\\Siemens\\Automation\\Portal V21\\PublicAPI\\V21\\net48"
+$outPath = Join-Path ([Environment]::GetFolderPath("Desktop")) "AI_Imported_Screen_SAMPLE.xml"
+[Reflection.Assembly]::LoadFrom("$api\\Siemens.Engineering.Base.dll") | Out-Null
+[Reflection.Assembly]::LoadFrom("$api\\Siemens.Engineering.WinCC.dll") | Out-Null
+$processes = [Siemens.Engineering.TiaPortal]::GetProcesses()
+if (-not $processes -or $processes.Count -eq 0) { throw "Open TIA Portal V21 and your project first." }
+Write-Host "Available TIA Portal processes:"
+$processes | ForEach-Object { Write-Host ("ID: " + $_.Id + " | " + $_.Mode) }
+$pidText = Read-Host "Enter TIA process ID"
+$proc = $processes | Where-Object { $_.Id -eq [int]$pidText } | Select-Object -First 1
+if (-not $proc) { throw "TIA process not found." }
+$portal = $proc.Attach()
+$project = $portal.Projects | Select-Object -First 1
+if (-not $project) { throw "No open project found." }
+$pc = $project.Devices | Where-Object { $_.Name -eq "PC-System_1" } | Select-Object -First 1
+if (-not $pc) { throw "PC-System_1 not found." }
+$hmiItem = $pc.DeviceItems | Where-Object { $_.Name -eq "HMI_RT_1" } | Select-Object -First 1
+if (-not $hmiItem) { throw "HMI_RT_1 not found." }
+$provider = $hmiItem.GetType().GetInterfaces() | Where-Object { $_.FullName -eq "Siemens.Engineering.IEngineeringServiceProvider" } | Select-Object -First 1
+$serviceMethod = $provider.GetMethods() | Where-Object { $_.Name -eq "GetService" } | Select-Object -First 1
+$genericMethod = $serviceMethod.MakeGenericMethod([Siemens.Engineering.HW.Features.SoftwareContainer])
+$container = $genericMethod.Invoke($hmiItem, [object[]]@())
+$target = $container.Software
+$screen = $target.ScreenFolder.Screens | Where-Object { $_.Name -eq "AI_Imported_Screen" } | Select-Object -First 1
+if (-not $screen) { throw "AI_Imported_Screen not found. Open the correct project and confirm the screen name." }
+$exportMethods = $screen.GetType().GetMethods() | Where-Object { $_.Name -eq "Export" }
+$exportMethod = $exportMethods | Where-Object { $_.GetParameters().Count -eq 2 -and $_.GetParameters()[0].ParameterType -eq [System.IO.FileInfo] } | Select-Object -First 1
+if (-not $exportMethod) {
+  Write-Host "Export overloads found:"
+  $exportMethods | ForEach-Object { Write-Host $_.ToString() }
+  throw "Expected Export(FileInfo, ExportOptions) method was not found. No project changes were made."
+}
+$optionType = $exportMethod.GetParameters()[1].ParameterType
+$option = [Enum]::Parse($optionType, "WithDefaults")
+$file = [System.IO.FileInfo]::new($outPath)
+[void]$exportMethod.Invoke($screen, [object[]]@($file, $option))
+if (-not (Test-Path $outPath)) { throw "Export method returned but XML file was not created." }
+Write-Host "SUCCESS: Sample screen exported to $outPath"
+Write-Host "Attach this XML file in ChatGPT. No TIA project objects were modified."
+`;
+ download('TIA_V21_Export_Sample_Screen_Helper.ps1','text/plain',ps);
+ say('Sample Screen Export Helper downloaded. Run it with TIA Portal V21 open; it only exports AI_Imported_Screen and does not modify the project.');
 };
 
 function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]))}
