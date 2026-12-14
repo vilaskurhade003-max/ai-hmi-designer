@@ -10,6 +10,7 @@
 <div class="field"><label>AI model</label><select id="model"><option value="gemini-3.8-flash">Gemini 3.8 Flash (Recommended)</option><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fast / Lite)</option></select><p class="hint">If one model is busy, select another model and run AI Analyze again.</p></div><div class="field"><label>Detection detail</label><select id="detail"><option value="high">High – include small controls</option><option value="balanced">Balanced</option></select></div>
 <hr style="border:0;border-top:1px solid #293852;margin:16px 0"><h3>Selected object</h3><div class="field"><label>Object type</label><select id="pType"><option>button</option><option>lamp</option><option>text</option><option>panel</option><option>io-field</option><option>gauge</option><option>graph</option><option>icon</option><option>unknown</option></select></div>
 <div class="field"><label>Label / text</label><input id="pText" placeholder="Object label"></div><div class="two"><div class="field"><label>X</label><input id="pX" type="number"></div><div class="field"><label>Y</label><input id="pY" type="number"></div><div class="field"><label>Width</label><input id="pW" type="number"></div><div class="field"><label>Height</label><input id="pH" type="number"></div></div><div class="field"><label>Shape</label><select id="pShape"><option value="auto">Auto</option><option value="rectangle">Rectangle</option><option value="rounded">Rounded</option><option value="circle">Circle</option></select></div><div class="two"><div class="field"><label>Border / object color</label><input id="pColor" type="color" value="#24c58a"></div><div class="field"><label>Button background color</label><input id="pBg" type="color" value="#263a59"></div><div class="field"><label>Text color</label><input id="pTextColor" type="color" value="#ffffff"></div><div class="field"><label>Font size</label><input id="pFont" type="number" min="6" max="100" value="14"></div><div class="field"><label>Lamp ON color</label><input id="pOn" type="color" value="#20d47a"></div><div class="field"><label>Lamp OFF color</label><input id="pOff" type="color" value="#596579"></div></div><div class="field"><label>Lamp state</label><select id="pState"><option value="on">ON</option><option value="off">OFF</option></select></div><button class="good" id="applyBtn">Apply properties</button><div class="two"><button id="saveDesign">Save design</button><label class="filelabel" for="loadDesign" style="justify-content:center">Load design</label><input id="loadDesign" type="file" accept=".json,application/json"></div><div class="field"><label>Filter objects</label><select id="objectFilter"><option value="all">All objects</option><option value="button">Buttons</option><option value="lamp">Lamps</option><option value="text">Texts</option><option value="icon">Icons</option><option value="panel">Panels</option><option value="io-field">I/O Fields</option><option value="gauge">Gauges</option><option value="graph">Graphs</option><option value="unknown">Unknown</option></select></div><div id="objectCounts" class="hint">Buttons: 0 | Lamps: 0 | Texts: 0 | Icons: 0</div><div class="object-list" id="objectList"><div class="sub">No objects detected yet.</div></div><p class="hint">Select an object and drag it to move. Drag the 8 white handles to resize it.</p></aside></div></main>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),svg=$('overlay'),photo=$('photo');let imageData=null,objects=[],selected=-1,drag=null,canvasH=1000;
 function say(t){$('status').textContent=t}
@@ -64,32 +65,35 @@ function tiaXmlExport(){
  say('TIA V21 XML तयार: '+supported.length+' Button/Text + '+icons.length+' स्वतंत्र Icon Graphic View.'+(skipped?' '+skipped+' unsupported objects वगळले.':'')+' SVG graphics आधी Project graphics मध्ये import केलेले असावेत.');
 }
 $('exportTiaXml').onclick=tiaXmlExport;
-$('exportIndividualIcons').onclick=()=>{
+$('exportIndividualIcons').onclick=async()=>{
  if(!imageData){say('आधी HMI image upload करा.');return}
  const icons=objects.filter(o=>o.type==='icon');
  if(!icons.length){say('या design मध्ये Icon objects नाहीत. AI Analyze करा.');return}
+ if(typeof JSZip==='undefined'){say('ZIP library load झाली नाही. Page refresh करून पुन्हा प्रयत्न करा.');return}
  const img=new Image();
- img.onload=()=>{
-  const sw=Math.max(1,Number($('tiaWidth').value)||1024),sh=Math.max(1,Number($('tiaHeight').value)||768);
-  const manifest=[];
-  icons.forEach((o,i)=>{
-   const sx=Math.max(0,Math.floor((Number(o.x)||0)/1000*img.naturalWidth));
-   const sy=Math.max(0,Math.floor((Number(o.y)||0)/1000*img.naturalHeight));
-   const ex=Math.min(img.naturalWidth,Math.ceil(((Number(o.x)||0)+(Number(o.w)||1))/1000*img.naturalWidth));
-   const ey=Math.min(img.naturalHeight,Math.ceil(((Number(o.y)||0)+(Number(o.h)||1))/1000*img.naturalHeight));
-   const cw=Math.max(1,ex-sx),ch=Math.max(1,ey-sy);
-   const c=document.createElement('canvas');c.width=cw;c.height=ch;
-   c.getContext('2d').drawImage(img,sx,sy,cw,ch,0,0,cw,ch);
-   const uri=c.toDataURL('image/png');
-   const name=String(o.label||('Icon_'+(i+1))).replace(/[^a-z0-9_-]/gi,'_').slice(0,32)||('Icon_'+(i+1));
-   const x=Math.round((Number(o.x)||0)*sw/1000),y=Math.round((Number(o.y)||0)*sh/1000);
-   const w=Math.max(1,Math.round((Number(o.w)||1)*sw/1000)),h=Math.max(1,Math.round((Number(o.h)||1)*sh/1000));
-   const svg='<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+cw+'" height="'+ch+'" viewBox="0 0 '+cw+' '+ch+'"><image x="0" y="0" width="'+cw+'" height="'+ch+'" href="'+uri+'"/></svg>';
-   download('TIA_Icon_'+String(i+1).padStart(2,'0')+'_'+name+'.svg','image/svg+xml',svg);
-   manifest.push({index:i+1,name,file:'TIA_Icon_'+String(i+1).padStart(2,'0')+'_'+name+'.svg',x,y,width:w,height:h,crop:{x:sx,y:sy,width:cw,height:ch}});
-  });
-  download('TIA_Individual_Icons_Positions.json','application/json',JSON.stringify({canvas:{width:sw,height:sh},note:'Each SVG is a separate cropped Graphic View asset. Import each SVG into TIA Portal Project graphics, then create one Graphic View per asset using its position and size.',icons:manifest},null,2));
-  say(icons.length+' individual icon SVG files and positions JSON exported. Browser may ask permission for multiple downloads.');
+ img.onload=async()=>{
+  try{
+   const sw=Math.max(1,Number($('tiaWidth').value)||1024),sh=Math.max(1,Number($('tiaHeight').value)||768);
+   const zip=new JSZip(),manifest=[];
+   icons.forEach((o,i)=>{
+    const sx=Math.max(0,Math.floor((Number(o.x)||0)/1000*img.naturalWidth));
+    const sy=Math.max(0,Math.floor((Number(o.y)||0)/1000*img.naturalHeight));
+    const ex=Math.min(img.naturalWidth,Math.ceil(((Number(o.x)||0)+(Number(o.w)||1))/1000*img.naturalWidth));
+    const ey=Math.min(img.naturalHeight,Math.ceil(((Number(o.y)||0)+(Number(o.h)||1))/1000*img.naturalHeight));
+    const cw=Math.max(1,ex-sx),ch=Math.max(1,ey-sy),c=document.createElement('canvas');
+    c.width=cw;c.height=ch;c.getContext('2d').drawImage(img,sx,sy,cw,ch,0,0,cw,ch);
+    const uri=c.toDataURL('image/png'),base=String(o.label||('Icon_'+(i+1))).replace(/[^a-z0-9_-]/gi,'_').slice(0,32)||('Icon_'+(i+1));
+    const asset='TIA_Icon_'+String(i+1).padStart(2,'0')+'_'+base;
+    const svg='<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+cw+'" height="'+ch+'" viewBox="0 0 '+cw+' '+ch+'"><image x="0" y="0" width="'+cw+'" height="'+ch+'" href="'+uri+'"/></svg>';
+    zip.file(asset+'.svg',svg);
+    manifest.push({index:i+1,pictureName:asset,file:asset+'.svg',x:Math.round((Number(o.x)||0)*sw/1000),y:Math.round((Number(o.y)||0)*sh/1000),width:Math.max(1,Math.round((Number(o.w)||1)*sw/1000)),height:Math.max(1,Math.round((Number(o.h)||1)*sh/1000)),crop:{x:sx,y:sy,width:cw,height:ch}});
+   });
+   zip.file('TIA_Individual_Icons_Positions.json',JSON.stringify({canvas:{width:sw,height:sh},instructions:'Extract this ZIP. Import each SVG file into TIA Portal Project library > Graphics. The GraphicView Picture Name in the screen XML must match pictureName without the .svg extension.',icons:manifest},null,2));
+   say('16 icons pack तयार करत आहे…');
+   const blob=await zip.generateAsync({type:'blob'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download='TIA_Individual_Icons_Pack.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   say(icons.length+' स्वतंत्र SVG icons आणि positions JSON एका ZIP मध्ये Export झाले. ZIP extract करा आणि SVG files TIA Project Graphics मध्ये import करा.');
+  }catch(err){say('Icon ZIP export error: '+err.message)}
  };
  img.onerror=()=>say('Source image could not be loaded. Please upload the HMI image again.');
  img.src=imageData;
