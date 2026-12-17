@@ -10,6 +10,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
       - name: Build .NET Framework 4.8 GUI
         shell: pwsh
         run: msbuild windows-helper/TIA_V21_AI_Screen_Importer.csproj /p:Configuration=Release /p:Platform=AnyCPU
