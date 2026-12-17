@@ -1,0 +1,22 @@
+name: Build Windows GUI Helper
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows-helper/**'
+      - '.github/workflows/build-windows-helper.yml'
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build .NET Framework 4.8 GUI
+        run: dotnet build windows-helper/TIA_V21_AI_Screen_Importer.csproj -c Release
+      - name: Upload helper EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: TIA_V21_AI_Screen_Importer
+          path: windows-helper/bin/Release/net48/TIA_V21_AI_Screen_Importer.exe
