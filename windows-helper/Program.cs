@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Windows.Forms;
 using System.Collections;
 using System.Collections.Generic;
+using System.Xml;
 
 namespace TiaV21AiImporter
 {
@@ -39,7 +40,7 @@ namespace TiaV21AiImporter
             var connect = new Button { Text="1. Connect to open TIA project", Left=20,Top=230,Width=250,Height=38 }; connect.Click += (s,e)=>Connect(); Controls.Add(connect);
             var import = new Button { Text="2. Import XML Screen", Left=285,Top=230,Width=220,Height=38 }; import.Click += (s,e)=>ImportScreen(); Controls.Add(import);
             status.SetBounds(20,285,615,55); status.Text="Status: Waiting. No project changes have been made."; Controls.Add(status);
-            var foot = new Label { Left=20,Top=340,Width=620,Height=20,Text="Graphics ZIP import is not included in this first verified scope; icon import needs a separate TIA graphics API validation." }; Controls.Add(foot);
+            var foot = new Label { Left=20,Top=340,Width=620,Height=20,Text="Graphics ZIP import is not included; individual icon import still needs separate TIA graphics API validation." }; Controls.Add(foot);
         }
         void AddLabel(string t,int x,int y){ Controls.Add(new Label{Text=t,Left=x,Top=y+3,Width=205,Height=22}); }
         void BrowseXml(){ using(var d=new OpenFileDialog{Filter="TIA HMI XML (*.xml)|*.xml",Title="Select exported TIA V21 screen XML"}) if(d.ShowDialog()==DialogResult.OK) xmlPath.Text=d.FileName; }
@@ -80,20 +81,49 @@ namespace TiaV21AiImporter
                 Log("Connected to "+Prop(project,"Name")+". HMI target ready.");
             }catch(Exception ex){Log(ex.GetBaseException().Message); }
         }
+        int MakeObjectNamesUnique(string sourcePath, string outputPath)
+        {
+            var doc = new XmlDocument();
+            doc.PreserveWhitespace = true;
+            doc.Load(sourcePath);
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int changed = 0;
+            var nodes = doc.SelectNodes("//*[local-name()='ObjectName']");
+            if(nodes != null)
+            {
+                foreach(XmlNode node in nodes)
+                {
+                    var original = (node.InnerText ?? "").Trim();
+                    if(original.Length == 0) continue;
+                    if(used.Add(original)) continue;
+                    int suffix = 2;
+                    string candidate;
+                    do { candidate = original + "_AI_" + suffix++; } while(!used.Add(candidate));
+                    node.InnerText = candidate;
+                    changed++;
+                }
+            }
+            doc.Save(outputPath);
+            return changed;
+        }
         void ImportScreen()
         {
+            string tempXml = null;
             try{
                 if(target==null) throw new Exception("Connect to TIA first.");
                 if(!File.Exists(xmlPath.Text)) throw new Exception("Select a valid XML file first.");
+                tempXml = Path.Combine(Path.GetTempPath(), "TIA_AI_Unique_" + Guid.NewGuid().ToString("N") + ".xml");
+                int renamed = MakeObjectNamesUnique(xmlPath.Text, tempXml);
                 var screenFolder=Prop(target,"ScreenFolder"); var screens=Prop(screenFolder,"Screens");
                 var import= screens.GetType().GetMethods().FirstOrDefault(m=>m.Name=="Import"&&m.GetParameters().Length==2&&m.GetParameters()[0].ParameterType==typeof(FileInfo));
                 if(import==null) throw new Exception("TIA Screen Import API method was not found.");
                 var enumType=import.GetParameters()[1].ParameterType;
                 var none=Enum.Parse(enumType,"None");
-                import.Invoke(screens,new object[]{new FileInfo(xmlPath.Text),none});
-                Log("Import command completed. Check the HMI Screens list in TIA Portal. Review before compiling or downloading.");
-                MessageBox.Show("TIA import command completed. Please review the imported screen in TIA Portal.", "Import finished",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                import.Invoke(screens,new object[]{new FileInfo(tempXml),none});
+                Log("Import command completed. Duplicate ObjectName values renamed: "+renamed+". Check the HMI Screens list. Review before compiling or downloading.");
+                MessageBox.Show("TIA import command completed. Duplicate ObjectName values renamed: "+renamed+". Please review the imported screen in TIA Portal.", "Import finished",MessageBoxButtons.OK,MessageBoxIcon.Information);
             }catch(Exception ex){Log(ex.GetBaseException().Message);}
+            finally { try { if(tempXml!=null && File.Exists(tempXml)) File.Delete(tempXml); } catch {} }
         }
     }
 }
