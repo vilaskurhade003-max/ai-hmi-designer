@@ -1,0 +1,99 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using System.Collections;
+using System.Collections.Generic;
+
+namespace TiaV21AiImporter
+{
+    static class Program
+    {
+        [STAThread] static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm());
+        }
+    }
+
+    public class MainForm : Form
+    {
+        TextBox xmlPath = new TextBox();
+        TextBox deviceName = new TextBox();
+        TextBox hmiName = new TextBox();
+        Label status = new Label();
+        object portal, target;
+        string api;
+        public MainForm()
+        {
+            Text = "TIA Portal V21 - AI Screen Importer";
+            Width = 680; Height = 390; StartPosition = FormStartPosition.CenterScreen;
+            var info = new Label { Left=20, Top=15, Width=620, Height=42, Text="Keep TIA Portal V21 open with your project. This helper imports the selected HMI XML screen." };
+            Controls.Add(info);
+            AddLabel("TIA XML file",20,75); xmlPath.SetBounds(20,98,510,28); Controls.Add(xmlPath);
+            var browse = new Button { Text="Browse...", Left=540,Top=96,Width=95,Height=30 }; browse.Click += (s,e)=>BrowseXml(); Controls.Add(browse);
+            AddLabel("PC station device name",20,145); deviceName.SetBounds(230,142,180,26); deviceName.Text="PC-System_1"; Controls.Add(deviceName);
+            AddLabel("HMI device item name",20,185); hmiName.SetBounds(230,182,180,26); hmiName.Text="HMI_RT_1"; Controls.Add(hmiName);
+            var connect = new Button { Text="1. Connect to open TIA project", Left=20,Top=230,Width=250,Height=38 }; connect.Click += (s,e)=>Connect(); Controls.Add(connect);
+            var import = new Button { Text="2. Import XML Screen", Left=285,Top=230,Width=220,Height=38 }; import.Click += (s,e)=>ImportScreen(); Controls.Add(import);
+            status.SetBounds(20,285,615,55); status.Text="Status: Waiting. No project changes have been made."; Controls.Add(status);
+            var foot = new Label { Left=20,Top=340,Width=620,Height=20,Text="Graphics ZIP import is not included in this first verified scope; icon import needs a separate TIA graphics API validation." }; Controls.Add(foot);
+        }
+        void AddLabel(string t,int x,int y){ Controls.Add(new Label{Text=t,Left=x,Top=y+3,Width=205,Height=22}); }
+        void BrowseXml(){ using(var d=new OpenFileDialog{Filter="TIA HMI XML (*.xml)|*.xml",Title="Select exported TIA V21 screen XML"}) if(d.ShowDialog()==DialogResult.OK) xmlPath.Text=d.FileName; }
+        void Log(string t){ status.Text="Status: "+t; }
+        void LoadApi()
+        {
+            api=@"C:\Program Files\Siemens\Automation\Portal V21";
+            string[] dirs={Path.Combine(api,"PublicAPI","V21","net48"),Path.Combine(api,"Bin","PublicAPI")};
+            foreach(var dir in dirs) if(Directory.Exists(dir))
+                foreach(var f in Directory.GetFiles(dir,"Siemens.Engineering*.dll"))
+                    try{ Assembly.LoadFrom(f); }catch{}
+            if(!AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetType("Siemens.Engineering.TiaPortal",false)!=null))
+                throw new Exception("TIA Openness assemblies not found. Check that TIA Portal V21 is installed.");
+        }
+        object Prop(object o,string n){var p=o.GetType().GetProperty(n); if(p==null) throw new Exception("Property not found: "+n); return p.GetValue(o);}
+        object First(object seq){foreach(var x in (IEnumerable)seq)return x;return null;}
+        void Connect()
+        {
+            try{
+                LoadApi();
+                var tiaType=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Siemens.Engineering.TiaPortal",false)).First(t=>t!=null);
+                var processes=tiaType.GetMethod("GetProcesses",BindingFlags.Public|BindingFlags.Static).Invoke(null,null);
+                var proc=First(processes); if(proc==null) throw new Exception("No TIA Portal process found. Open your project first.");
+                portal=proc.GetType().GetMethod("Attach",Type.EmptyTypes).Invoke(proc,null);
+                var projects=Prop(portal,"Projects"); var project=First(projects);
+                if(project==null) throw new Exception("No open project found.");
+                var devices=Prop(project,"Devices"); object pc=null;
+                foreach(var d in (IEnumerable)devices) if(String.Equals(Prop(d,"Name") as string,deviceName.Text,StringComparison.OrdinalIgnoreCase)){pc=d;break;}
+                if(pc==null) throw new Exception("PC station not found: "+deviceName.Text);
+                object hmi=null; foreach(var d in (IEnumerable)Prop(pc,"DeviceItems")) if(String.Equals(Prop(d,"Name") as string,hmiName.Text,StringComparison.OrdinalIgnoreCase)){hmi=d;break;}
+                if(hmi==null) throw new Exception("HMI device item not found: "+hmiName.Text);
+                var iface=hmi.GetType().GetInterfaces().FirstOrDefault(i=>i.FullName=="Siemens.Engineering.IEngineeringServiceProvider");
+                if(iface==null) throw new Exception("HMI service provider interface not found.");
+                var gm=iface.GetMethods().First(m=>m.Name=="GetService"&&m.IsGenericMethod);
+                var sc=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Siemens.Engineering.HW.Features.SoftwareContainer",false)).First(t=>t!=null);
+                var container=gm.MakeGenericMethod(sc).Invoke(hmi,null); target=Prop(container,"Software");
+                if(target==null || !target.GetType().FullName.Contains("HmiTarget")) throw new Exception("Selected item is not an HMI target.");
+                Log("Connected to "+Prop(project,"Name")+". HMI target ready.");
+            }catch(Exception ex){Log(ex.GetBaseException().Message); }
+        }
+        void ImportScreen()
+        {
+            try{
+                if(target==null) throw new Exception("Connect to TIA first.");
+                if(!File.Exists(xmlPath.Text)) throw new Exception("Select a valid XML file first.");
+                var screenFolder=Prop(target,"ScreenFolder"); var screens=Prop(screenFolder,"Screens");
+                var import= screens.GetType().GetMethods().FirstOrDefault(m=>m.Name=="Import"&&m.GetParameters().Length==2&&m.GetParameters()[0].ParameterType==typeof(FileInfo));
+                if(import==null) throw new Exception("TIA Screen Import API method was not found.");
+                var enumType=import.GetParameters()[1].ParameterType;
+                var none=Enum.Parse(enumType,"None");
+                import.Invoke(screens,new object[]{new FileInfo(xmlPath.Text),none});
+                Log("Import command completed. Check the HMI Screens list in TIA Portal. Review before compiling or downloading.");
+                MessageBox.Show("TIA import command completed. Please review the imported screen in TIA Portal.", "Import finished",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            }catch(Exception ex){Log(ex.GetBaseException().Message);}
+        }
+    }
+}
