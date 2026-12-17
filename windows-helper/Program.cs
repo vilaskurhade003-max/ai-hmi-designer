@@ -24,23 +24,25 @@ namespace TiaV21AiImporter
         TextBox xmlPath = new TextBox();
         TextBox deviceName = new TextBox();
         TextBox hmiName = new TextBox();
+        TextBox screenName = new TextBox();
         Label status = new Label();
         object portal, target;
         string api;
         public MainForm()
         {
             Text = "TIA Portal V21 - AI Screen Importer";
-            Width = 680; Height = 390; StartPosition = FormStartPosition.CenterScreen;
+            Width = 700; Height = 430; StartPosition = FormStartPosition.CenterScreen;
             var info = new Label { Left=20, Top=15, Width=620, Height=42, Text="Keep TIA Portal V21 open with your project. This helper imports the selected HMI XML screen." };
             Controls.Add(info);
             AddLabel("TIA XML file",20,75); xmlPath.SetBounds(20,98,510,28); Controls.Add(xmlPath);
             var browse = new Button { Text="Browse...", Left=540,Top=96,Width=95,Height=30 }; browse.Click += (s,e)=>BrowseXml(); Controls.Add(browse);
             AddLabel("PC station device name",20,145); deviceName.SetBounds(230,142,180,26); deviceName.Text="PC-System_1"; Controls.Add(deviceName);
             AddLabel("HMI device item name",20,185); hmiName.SetBounds(230,182,180,26); hmiName.Text="HMI_RT_1"; Controls.Add(hmiName);
-            var connect = new Button { Text="1. Connect to open TIA project", Left=20,Top=230,Width=250,Height=38 }; connect.Click += (s,e)=>Connect(); Controls.Add(connect);
-            var import = new Button { Text="2. Import XML Screen", Left=285,Top=230,Width=220,Height=38 }; import.Click += (s,e)=>ImportScreen(); Controls.Add(import);
-            status.SetBounds(20,285,615,55); status.Text="Status: Waiting. No project changes have been made."; Controls.Add(status);
-            var foot = new Label { Left=20,Top=340,Width=620,Height=20,Text="Graphics ZIP import is not included; individual icon import still needs separate TIA graphics API validation." }; Controls.Add(foot);
+            AddLabel("New screen name",20,225); screenName.SetBounds(230,222,220,26); screenName.Text="AI_Screen_02"; Controls.Add(screenName);
+            var connect = new Button { Text="1. Connect to open TIA project", Left=20,Top=265,Width=250,Height=38 }; connect.Click += (s,e)=>Connect(); Controls.Add(connect);
+            var import = new Button { Text="2. Import XML Screen", Left=285,Top=265,Width=220,Height=38 }; import.Click += (s,e)=>ImportScreen(); Controls.Add(import);
+            status.SetBounds(20,315,645,55); status.Text="Status: Waiting. No project changes have been made."; Controls.Add(status);
+            var foot = new Label { Left=20,Top=375,Width=650,Height=35,Text="Each import uses the screen name above and automatically assigns a new screen number. Graphics ZIP import is not included." }; Controls.Add(foot);
         }
         void AddLabel(string t,int x,int y){ Controls.Add(new Label{Text=t,Left=x,Top=y+3,Width=205,Height=22}); }
         void BrowseXml(){ using(var d=new OpenFileDialog{Filter="TIA HMI XML (*.xml)|*.xml",Title="Select exported TIA V21 screen XML"}) if(d.ShowDialog()==DialogResult.OK) xmlPath.Text=d.FileName; }
@@ -114,14 +116,29 @@ namespace TiaV21AiImporter
                 if(!File.Exists(xmlPath.Text)) throw new Exception("Select a valid XML file first.");
                 tempXml = Path.Combine(Path.GetTempPath(), "TIA_AI_Unique_" + Guid.NewGuid().ToString("N") + ".xml");
                 int renamed = MakeObjectNamesUnique(xmlPath.Text, tempXml);
+                var doc = new XmlDocument(); doc.Load(tempXml);
+                var screenNode = doc.SelectSingleNode("/Document/Hmi.Screen.Screen");
+                if(screenNode==null) throw new Exception("The selected XML does not contain an HMI screen.");
+                var nameNode = screenNode.SelectSingleNode("AttributeList/Name");
+                var numberNode = screenNode.SelectSingleNode("AttributeList/Number");
+                if(nameNode==null || numberNode==null) throw new Exception("Screen Name or Number is missing from XML.");
+                string requestedName = new string(screenName.Text.Trim().Where(ch=>Char.IsLetterOrDigit(ch)||ch=='_'||ch=='-').ToArray());
+                if(requestedName.Length==0) throw new Exception("Enter a valid new screen name.");
+                nameNode.InnerText = requestedName;
                 var screenFolder=Prop(target,"ScreenFolder"); var screens=Prop(screenFolder,"Screens");
+                int maxNumber=0;
+                foreach(var existing in (IEnumerable)screens){
+                    try { var gm=existing.GetType().GetMethod("GetAttribute",new Type[]{typeof(string)}); if(gm!=null){ var value=gm.Invoke(existing,new object[]{ "Number" }); int n; if(Int32.TryParse(Convert.ToString(value),out n) && n>maxNumber) maxNumber=n; } } catch {}
+                }
+                numberNode.InnerText = (maxNumber+1).ToString();
+                doc.Save(tempXml);
                 var import= screens.GetType().GetMethods().FirstOrDefault(m=>m.Name=="Import"&&m.GetParameters().Length==2&&m.GetParameters()[0].ParameterType==typeof(FileInfo));
                 if(import==null) throw new Exception("TIA Screen Import API method was not found.");
                 var enumType=import.GetParameters()[1].ParameterType;
                 var none=Enum.Parse(enumType,"None");
                 import.Invoke(screens,new object[]{new FileInfo(tempXml),none});
-                Log("Import command completed. Duplicate ObjectName values renamed: "+renamed+". Check the HMI Screens list. Review before compiling or downloading.");
-                MessageBox.Show("TIA import command completed. Duplicate ObjectName values renamed: "+renamed+". Please review the imported screen in TIA Portal.", "Import finished",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                Log("Imported screen: "+requestedName+". Screen number: "+numberNode.InnerText+". Duplicate ObjectName values renamed: "+renamed+". Review before compiling or downloading.");
+                MessageBox.Show("TIA import command completed. New screen: "+requestedName+". Screen number: "+numberNode.InnerText+".", "Import finished",MessageBoxButtons.OK,MessageBoxIcon.Information);
             }catch(Exception ex){Log(ex.GetBaseException().Message);}
             finally { try { if(tempXml!=null && File.Exists(tempXml)) File.Delete(tempXml); } catch {} }
         }
