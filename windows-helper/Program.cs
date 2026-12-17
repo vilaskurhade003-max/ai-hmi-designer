@@ -127,9 +127,25 @@ namespace TiaV21AiImporter
                 nameNode.InnerText = requestedName;
                 var screenFolder=Prop(target,"ScreenFolder"); var screens=Prop(screenFolder,"Screens");
                 int maxNumber=0;
+                int existingCount=0;
                 foreach(var existing in (IEnumerable)screens){
-                    try { var gm=existing.GetType().GetMethod("GetAttribute",new Type[]{typeof(string)}); if(gm!=null){ var value=gm.Invoke(existing,new object[]{ "Number" }); int n; if(Int32.TryParse(Convert.ToString(value),out n) && n>maxNumber) maxNumber=n; } } catch {}
+                    existingCount++;
+                    try {
+                        object value=null;
+                        var gm=existing.GetType().GetMethod("GetAttribute",new Type[]{typeof(string)});
+                        if(gm!=null) value=gm.Invoke(existing,new object[]{ "Number" });
+                        if(value==null) {
+                            var np=existing.GetType().GetProperty("Number");
+                            if(np!=null) value=np.GetValue(existing);
+                        }
+                        int n;
+                        if(Int32.TryParse(Convert.ToString(value),out n) && n>maxNumber) maxNumber=n;
+                    } catch {}
                 }
+                // Some TIA V21 screen wrappers do not expose Number through GetAttribute.
+                // Never fall back to 1 when screens already exist: that can collide with an
+                // existing screen number and destabilize the import. Use collection count.
+                if(maxNumber < existingCount) maxNumber=existingCount;
                 numberNode.InnerText = (maxNumber+1).ToString();
                 doc.Save(tempXml);
                 var import= screens.GetType().GetMethods().FirstOrDefault(m=>m.Name=="Import"&&m.GetParameters().Length==2&&m.GetParameters()[0].ParameterType==typeof(FileInfo));
