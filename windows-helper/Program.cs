@@ -38,11 +38,12 @@ namespace TiaV21AiImporter
             var browse = new Button { Text="Browse...", Left=540,Top=96,Width=95,Height=30 }; browse.Click += (s,e)=>BrowseXml(); Controls.Add(browse);
             AddLabel("PC station device name",20,145); deviceName.SetBounds(230,142,180,26); deviceName.Text="PC-System_1"; Controls.Add(deviceName);
             AddLabel("HMI device item name",20,185); hmiName.SetBounds(230,182,180,26); hmiName.Text="HMI_RT_1"; Controls.Add(hmiName);
-            AddLabel("New screen name",20,225); screenName.SetBounds(230,222,220,26); screenName.Text="AI_Screen_02"; Controls.Add(screenName);
+            AddLabel("Screen name (Import / Export)",20,225); screenName.SetBounds(230,222,220,26); screenName.Text="AI_Screen_02"; Controls.Add(screenName);
             var connect = new Button { Text="1. Connect to open TIA project", Left=20,Top=265,Width=250,Height=38 }; connect.Click += (s,e)=>Connect(); Controls.Add(connect);
             var import = new Button { Text="2. Import XML Screen", Left=285,Top=265,Width=220,Height=38 }; import.Click += (s,e)=>ImportScreen(); Controls.Add(import);
+            var export = new Button { Text="3. Export Sample Screen XML", Left=515,Top=265,Width=165,Height=38 }; export.Click += (s,e)=>ExportScreen(); Controls.Add(export);
             status.SetBounds(20,315,645,55); status.Text="Status: Waiting. No project changes have been made."; Controls.Add(status);
-            var foot = new Label { Left=20,Top=375,Width=650,Height=35,Text="Each import uses the screen name above and automatically assigns a new screen number. Graphics ZIP import is not included." }; Controls.Add(foot);
+            var foot = new Label { Left=20,Top=375,Width=650,Height=35,Text="Enter the exact existing TIA screen name above to export it, or use it as the new name when importing. Export does not modify the project." }; Controls.Add(foot);
         }
         void AddLabel(string t,int x,int y){ Controls.Add(new Label{Text=t,Left=x,Top=y+3,Width=205,Height=22}); }
         void BrowseXml(){ using(var d=new OpenFileDialog{Filter="TIA HMI XML (*.xml)|*.xml",Title="Select exported TIA V21 screen XML"}) if(d.ShowDialog()==DialogResult.OK) xmlPath.Text=d.FileName; }
@@ -108,6 +109,36 @@ namespace TiaV21AiImporter
             doc.Save(outputPath);
             return changed;
         }
+        void ExportScreen()
+        {
+            try
+            {
+                if(target==null) throw new Exception("Connect to TIA first.");
+                string requested = screenName.Text.Trim();
+                if(requested.Length==0) throw new Exception("Enter the exact TIA screen name in the Screen name field.");
+                var folder = Prop(target,"ScreenFolder");
+                var screens = Prop(folder,"Screens");
+                object screen = null;
+                foreach(var item in (IEnumerable)screens)
+                    if(String.Equals(Convert.ToString(Prop(item,"Name")),requested,StringComparison.OrdinalIgnoreCase)){screen=item;break;}
+                if(screen==null) throw new Exception("Screen not found: "+requested+". Check the exact name in TIA Portal.");
+                using(var dialog = new SaveFileDialog { Filter="TIA HMI Screen XML (*.xml)|*.xml", FileName=requested+".xml", Title="Export TIA V21 sample screen" })
+                {
+                    if(dialog.ShowDialog(this)!=DialogResult.OK) return;
+                    var method=screen.GetType().GetMethods().FirstOrDefault(m=>m.Name=="Export" && m.GetParameters().Length==2 && m.GetParameters()[0].ParameterType==typeof(FileInfo));
+                    if(method==null) throw new Exception("TIA Screen Export(FileInfo, ExportOptions) API method was not found.");
+                    var optionType=method.GetParameters()[1].ParameterType;
+                    var withDefaults=Enum.Parse(optionType,"WithDefaults");
+                    method.Invoke(screen,new object[]{new FileInfo(dialog.FileName),withDefaults});
+                    if(!File.Exists(dialog.FileName)) throw new Exception("TIA export completed without creating the XML file.");
+                    var size=new FileInfo(dialog.FileName).Length;
+                    Log("Exported "+requested+" successfully. XML size: "+size+" bytes. TIA project was not modified.");
+                    MessageBox.Show("Sample screen exported successfully:\n"+dialog.FileName+"\n\nAttach this XML here so the native Lamp and I/O Field structures can be added safely.", "Export finished",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                }
+            }
+            catch(Exception ex){Log(ex.GetBaseException().Message);}
+        }
+
         void ImportScreen()
         {
             string tempXml = null;
