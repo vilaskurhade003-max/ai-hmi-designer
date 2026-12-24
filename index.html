@@ -36,6 +36,7 @@ function tiaXmlExport(){
  const sw=Math.max(1,Number($('tiaWidth').value)||1024),sh=Math.max(1,Number($('tiaHeight').value)||768);
  const id=(()=>{let n=0;return()=>((n++).toString(16).toUpperCase())})();
  const screenId=id(),layerId=id(),screenName='AI_Imported_Screen';
+ const screenHelpId=id(),screenHelpItemId=id();
  const usedNames=new Set();
  const uniqueName=(o,index)=>{let base=String(o.label||o.type+'_'+(index+1)).replace(/[^a-zA-Z0-9_ -]/g,'').trim().replace(/\s+/g,'_').slice(0,40)||o.type+'_'+(index+1),n=base,k=2;while(usedNames.has(n))n=base+'_'+k++;usedNames.add(n);return xmlEsc(n)};
  const supportedObjects=objects.filter(o=>['button','lamp','io-field','text'].includes(o.type));
@@ -45,7 +46,7 @@ function tiaXmlExport(){
   const name=uniqueName(o,index),objId=id();
   const fg=hexRgb(o.textColor||'#ffffff','#ffffff'),border=hexRgb(o.color||'#474957','#474957'),bg=hexRgb(o.bgColor||'#ffffff','#ffffff');
   const on=hexRgb(o.onColor||'#20d47a','#20d47a'),off=hexRgb(o.offColor||'#596579','#596579');
-  const font=Math.max(6,Math.min(100,Number(o.fontSize)||15)),label=xmlEsc(o.label||'');
+  const font=Math.max(6,Math.min(100,Number(o.fontSize)||15)),label=xmlEsc(xmlEsc(o.label||''));
   if(o.type==='lamp'){
    return '<Hmi.Screen.Circle ID="'+objId+'" CompositionName="ScreenItems"><AttributeList><BackColor>'+(o.state==='off'?off:on)+'</BackColor><BackFillStyle>Solid</BackFillStyle><BorderColor>'+border+'</BorderColor><BorderWidth>1</BorderWidth><EdgeStyle>Solid</EdgeStyle><Flashing>None</Flashing><Height>'+h+'</Height><Left>'+x+'</Left><ObjectName>'+name+'</ObjectName><Radius>'+Math.round(Math.min(w,h)/2)+'</Radius><TabIndex>-1</TabIndex><Top>'+y+'</Top><UseDesignColorSchema>false</UseDesignColorSchema><Width>'+w+'</Width></AttributeList></Hmi.Screen.Circle>';
   }
@@ -68,10 +69,14 @@ function tiaXmlExport(){
  }).join('');
  const screenItems=items+iconItems;
  if(!screenItems){say('TIA XML मध्ये export करण्यासाठी समर्थित objects नाहीत.');return}
- const xml='<?xml version="1.0" encoding="utf-8"?>\n<Document>\n<Engineering version="V21"/>\n<Hmi.Screen.Screen ID="'+screenId+'"><AttributeList><ActiveLayer>0</ActiveLayer><BackColor>182, 182, 182</BackColor><GridColor>0, 0, 0</GridColor><Height>'+sh+'</Height><Name>'+screenName+'</Name><Number>99</Number><Visible>true</Visible><Width>'+sw+'</Width></AttributeList><ObjectList><Hmi.Screen.ScreenLayer ID="'+layerId+'" CompositionName="Layers"><AttributeList><Index>0</Index><Name/><VisibleES>true</VisibleES></AttributeList><ObjectList>'+screenItems+'</ObjectList></Hmi.Screen.ScreenLayer></ObjectList></Hmi.Screen.Screen>\n</Document>';
+ const xml='<?xml version="1.0" encoding="utf-8"?>\n<Document>\n<Engineering version="V21"/>\n<Hmi.Screen.Screen ID="'+screenId+'"><AttributeList><ActiveLayer>0</ActiveLayer><BackColor>182, 182, 182</BackColor><GridColor>0, 0, 0</GridColor><Height>'+sh+'</Height><Name>'+screenName+'</Name><Number>99</Number><Visible>true</Visible><Width>'+sw+'</Width></AttributeList><ObjectList><MultilingualText ID="'+screenHelpId+'" CompositionName="HelpText"><ObjectList><MultilingualTextItem ID="'+screenHelpItemId+'" CompositionName="Items"><AttributeList><Culture>en-US</Culture><Text/></AttributeList></MultilingualTextItem></ObjectList></MultilingualText><Hmi.Screen.ScreenLayer ID="'+layerId+'" CompositionName="Layers"><AttributeList><Index>0</Index><Name/><VisibleES>true</VisibleES></AttributeList><ObjectList>'+screenItems+'</ObjectList></Hmi.Screen.ScreenLayer></ObjectList></Hmi.Screen.Screen>\n</Document>';
+ const parsed=new DOMParser().parseFromString(xml,'application/xml');
+ if(parsed.querySelector('parsererror')){say('XML validation failed. Export stopped.');return}
+ const ids=Array.from(parsed.querySelectorAll('[ID]'),e=>e.getAttribute('ID'));
+ if(new Set(ids).size!==ids.length){say('Duplicate XML IDs detected. Export stopped.');return}
  download('AI_Imported_Screen_WITH_INDIVIDUAL_ICONS.xml','application/xml',xml);
  const counts={buttons:supportedObjects.filter(o=>o.type==='button').length,texts:supportedObjects.filter(o=>o.type==='text').length,ioFields:supportedObjects.filter(o=>o.type==='io-field').length,lampCircles:supportedObjects.filter(o=>o.type==='lamp').length,icons:icons.length,excluded:objects.filter(o=>!['button','lamp','io-field','text','icon'].includes(o.type)).length};
- say('TIA V21 XML तयार: '+JSON.stringify(counts)+'. Lamp हा sample प्रमाणे Circle आहे (PLC tag-linked नाही); I/O Field साठी PLC tag TIA मध्ये assign करा.');
+ say('TIA V21 XML तयार व XML syntax तपासली: '+JSON.stringify(counts)+'. Excluded types: '+[...new Set(objects.filter(o=>!['button','lamp','io-field','text','icon'].includes(o.type)).map(o=>o.type))].join(', ')+'. Graphic assets आणि PLC tags स्वतंत्र आहेत; TIA import अजून verified नाही.');
 }
 $('exportTiaXml').onclick=tiaXmlExport;
 $('exportIndividualIcons').onclick=async()=>{
